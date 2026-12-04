@@ -8,7 +8,7 @@
     tag.async = true;
     tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-HH352NDPHL';
     gtag('js', new Date());
-    gtag('config', 'G-HH352NDPHL');
+    gtag('config', 'G-HH352NDPHL', { page_location: location.origin + location.pathname });
     document.head.append(tag);
   }
 </script>
@@ -21,7 +21,7 @@
     <div class="row">
       <button id="play">Pause</button><button id="reset">Reset</button>
       <button id="jam">Start congestion</button><button id="clear">Clear congestion</button>
-      <button id="export">Export CSV</button><label>Experiment <select id="preset"></select></label>
+      <button id="export">Export CSV</button><button id="share">Copy link</button><small id="shareStatus" role="status"></small><label>Experiment <select id="preset"></select></label>
     </div>
     <p id="status"></p>
     <canvas id="road" aria-label="Highway schematic, traffic moving right"></canvas>
@@ -133,12 +133,12 @@ let lanes, cars, history, time, tick, seed, eventSeed, sequence, event, nextEven
 let paused = false, accumulator = 0;
 const hiddenSeries = new Set();
 
-function configureLanes() {
+function configureLanes(reuseSaved = false) {
   const count = Number($('count').value);
   lanes = [outer[0]];
   for (let i = 1; i < count - 1; i++) {
     const id = i + 1;
-    if (!middle.get(id)?.edited) {
+    if (!middle.get(id)?.edited && !(reuseSaved && middle.has(id))) {
       const fraction = i / (count - 1);
       const config = { id, color:palette[i - 1], weight:1, trucks:0 };
       for (const key of ['demand','speed','limit']) {
@@ -712,6 +712,94 @@ function applyPreset() {
   reset();
   if ($('preset').value === 'recovery') startEvent();
 }
+const sharedOptions = ['demand','event','impact','preset'];
+const sharedToggles = ['animate','auto','randomPosition','hetero','brake','switch'];
+const sharedLaneFields = { demand:[0,2600], weight:[0,100], speed:[5,85], limit:[0,85], trucks:[0,100] };
+
+function experimentConfig() {
+  return {
+    count:lanes.length,
+    total:Number($('total').value),
+    options:Object.fromEntries(sharedOptions.map(id => [id,$(id).value])),
+    toggles:Object.fromEntries(sharedToggles.map(id => [id,$(id).checked])),
+    sliders:{...settings},
+    lanes:[...outer,...middle.values()].map(lane => ({
+      id:lane.id, edited:!!lane.edited,
+      ...Object.fromEntries(Object.keys(sharedLaneFields).map(key => [key,lane[key]]))
+    })),
+    hidden:[...hiddenSeries]
+  };
+}
+function experimentURL(destination = location.href) {
+  const url = new URL(destination);
+  url.searchParams.set('config',JSON.stringify({v:1,...experimentConfig()}));
+  return url;
+}
+function restoreExperiment() {
+  const encoded = new URLSearchParams(location.search).get('config');
+  if (!encoded || encoded.length > 12000) return;
+  let config;
+  try { config = JSON.parse(encoded); } catch { return; }
+  if (config?.v !== 1) return;
+  const valid = (value,min,max) => Number.isFinite(value) && value >= min && value <= max;
+  if ([2,3,4,5].includes(config.count)) $('count').value = config.count;
+  if (valid(config.total,0,20000)) $('total').value = config.total;
+  for (const id of sharedOptions) {
+    const value = config.options?.[id];
+    if ([...$(id).options].some(option => option.value === value)) $(id).value = value;
+  }
+  for (const id of sharedToggles) {
+    const value = config.toggles?.[id];
+    if (typeof value === 'boolean') $(id).checked = value;
+  }
+  for (const [,id,,min,max] of ranges) {
+    const value = config.sliders?.[id];
+    if (valid(value,min,max)) setRange(id,value);
+  }
+  if (Array.isArray(config.lanes)) {
+    for (const saved of config.lanes.slice(0,5)) {
+      if (![1,2,3,4,5].includes(saved?.id)) continue;
+      const lane = outer.find(item => item.id === saved.id) || {
+        id:saved.id, color:palette[saved.id - 2], demand:1550, weight:1, speed:60, limit:22.5, trucks:0
+      };
+      for (const [key,[min,max]] of Object.entries(sharedLaneFields)) {
+        if (valid(saved[key],min,max)) lane[key] = saved[key];
+      }
+      lane.edited = saved.edited === true;
+      if (saved.id > 1 && saved.id < 5) middle.set(saved.id,lane);
+    }
+  }
+  if (Array.isArray(config.hidden)) {
+    for (const id of config.hidden) if ([1,2,3,4,5].includes(id)) hiddenSeries.add(id);
+  }
+  $('proximity').hidden = $('impact').value !== 'proximity';
+}
+function updateExperimentURL() {
+  try { window.history.replaceState(null,'',experimentURL()); }
+  catch { /* Some local file viewers restrict history. */ }
+}
+let shareUpdate;
+function scheduleShareUpdate(event) {
+  if (!event.target.matches('input, select')) return;
+  clearTimeout(shareUpdate);
+  $('shareStatus').textContent = '';
+  if (event.type === 'input') shareUpdate = setTimeout(updateExperimentURL,250);
+  else updateExperimentURL();
+}
+document.addEventListener('input',scheduleShareUpdate);
+document.addEventListener('change',scheduleShareUpdate);
+$('share').onclick = async () => {
+  updateExperimentURL();
+  const destination = location.protocol === 'file:' ? 'https://deanlyoung.com/traffic-simulation-lab/' : location.href;
+  const url = experimentURL(destination).href;
+  try {
+    await navigator.clipboard.writeText(url);
+    $('shareStatus').textContent = 'Experiment link copied.';
+  } catch {
+    window.prompt('Copy this experiment link',url);
+  }
+};
+
 $('count').onchange = () => { lastMetrics = -Infinity; configureLanes(); };
 $('demand').onchange = buildLaneControls;
 $('impact').onchange = () => { $('proximity').hidden = $('impact').value !== 'proximity'; };
@@ -721,7 +809,8 @@ $('reset').onclick = () => { lastMetrics = -Infinity; reset(); };
 $('jam').onclick = startEvent;
 $('clear').onclick = clearEvent;
 $('export').onclick = exportCSV;
-configureLanes();
+restoreExperiment();
+configureLanes(true);
 let previous = performance.now(), lastDraw = 0;
 function frame(now) {
   if (!paused) {
