@@ -1,26 +1,737 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Traffic flow laboratory</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Traffic flow laboratory</title>
 <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-HH352NDPHL"></script>
 <script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag() { dataLayer.push(arguments); }
-  gtag('js', new Date());
-  gtag('config', 'G-HH352NDPHL');
+  if (location.hostname === 'deanlyoung.com') {
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    const tag = document.createElement('script');
+    tag.async = true;
+    tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-HH352NDPHL';
+    gtag('js', new Date());
+    gtag('config', 'G-HH352NDPHL');
+    document.head.append(tag);
+  }
 </script>
 <style>
-:root{color-scheme:light dark;--bg:#f5f6f8;--panel:#fff;--ink:#172333;--muted:#596779;--line:#d9dfe6;--blue:#3978bf;--green:#23856c} @media(prefers-color-scheme:dark){:root{--bg:#14191f;--panel:#202731;--ink:#e8edf4;--muted:#aab7c7;--line:#394452}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}main{max-width:1150px;margin:auto;padding:22px}h1{font-size:27px;margin:0}h2{font-size:17px;margin:0 0 12px}p{line-height:1.5;color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px;cursor:pointer}button:hover{border-color:var(--blue)}canvas{width:100%;display:block}#road{height:180px}#chart{height:190px}#fund{height:190px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}.control{display:grid;gap:5px;margin:12px 0}.control span{display:flex;justify-content:space-between;gap:8px}input[type=range]{width:100%;accent-color:var(--blue)}small{color:var(--muted)}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}.blue{color:var(--blue)}.green{color:var(--green)}.scroll{overflow:auto}a{color:var(--blue)}summary{cursor:pointer} @media(max-width:550px){main{padding:10px}.panel{padding:11px}td,th{font-size:12px}}
-</style><main><h1>Traffic flow laboratory</h1><p>Two lanes, individual vehicles, a temporary speed restriction. Test whether the nominally faster lane becomes slower under congestion.</p><section class="panel"><div class="row"><button id="play">Pause</button><button id="reset">Reset</button><button id="jam">Start congestion</button><button id="clear">Clear congestion</button><button id="export">Export CSV</button><select id="preset"><option value="hypothesis">Hypothesis</option><option value="equal">Equal demand and restriction</option><option value="right">Right lane bottleneck</option><option value="dense">High demand / shockwaves</option></select></div><p id="status" aria-live="polite"></p><canvas id="road" aria-label="Two lane roadway, traffic moving right"></canvas><small>Blue: nominal fast lane. Green: nominal slow lane. Amber area: temporary speed restriction. White marker: exit detector.</small><div class="scroll"><table><thead><tr><th>Current road metrics</th><th class="blue">Fast lane</th><th class="green">Slow lane</th></tr></thead><tbody id="metrics"></tbody></table></div></section><section class="panel"><h2>Experiment controls</h2><div class="grid" id="controls"></div><div class="row"><label><input type="checkbox" id="auto" checked> Repeat congestion cycle</label><label><input type="checkbox" id="switch"> Allow lane changes</label><label><input type="checkbox" id="hetero" checked> Driver variability</label><label><input type="checkbox" id="trucks"> Trucks in right lane</label><label><input type="checkbox" id="brake"> Brake lights</label></div><p><small>Settings apply live. Reset restores traffic and measurement history, not settings. Demand is attempted arrivals; vehicles wait outside the road if entry is blocked.</small></p></section><section class="panel"><div class="grid"><div><h2>Average speed over time (mph)</h2><canvas id="chart"></canvas><small>Blue and green follow the respective lanes; shaded periods indicate congestion.</small></div><div><h2>Flow versus density</h2><canvas id="fund"></canvas><small>Points: measured spatial flow. Curves: theoretical IDM equilibrium for standard cars. Units: vehicles/km and vehicles/hour.</small></div></div></section><section class="panel"><details open><summary><b>Models and interpretation</b></summary><p>Each vehicle follows the Intelligent Driver Model (IDM): a = a₀[1 − (v/v₀)⁴ − (s*/s)²], where s* = s₀ + max(0, vT + vΔv/(2√(a₀b))). Speed is in m/s, spacing in meters. A numerical safety constraint prevents overlap. A temporary spatial speed restriction is imposed independently for each lane; density, braking, recovery and throughput emerge from vehicle interactions. Desired speed is not actual speed.</p><p>Optional lane changes use a simplified MOBIL inspired acceleration incentive with a courtesy penalty and conservative front/rear gap checks. Changes are instantaneous in the physical model; both lanes are reserved during the visual transition. This is not a calibrated implementation of full MOBIL.</p><p>Spatial density k = N/L, mean speed v = arithmetic mean across vehicles, estimated spatial flow q = kv. Exit flow is measured separately over the last 60 simulated seconds (or elapsed time if shorter). A queue is defined here as vehicles below 15 mph; the queue span is the distance between the first and last such vehicle, including vehicle length, and may include gaps between separate clusters. Completed trip time excludes entry waiting and is attributed to the entry lane. Exit counts are attributed to the exit lane. A lower speed does not imply lower throughput. A shockwave can move backward even though cars move forward.</p><p>The equilibrium curves solve the IDM steady state relation s = (s₀ + vT)/√(1 − (v/v₀)⁴), then k = 1000/(s + 5), q = 3.6vk. They are reference curves, not fitted data. The default scenario intentionally gives the left lane both higher demand and a stronger speed restriction; it illustrates the hypothesis rather than proving it. Try equal restrictions to isolate demand. No empirical calibration, reaction delay, ramp geometry or explicit capacity drop is included.</p><p>References: <a href="https://en.wikipedia.org/wiki/Intelligent_driver_model">IDM equations</a> · <a href="https://mtreiber.de/publications/MOBIL.pdf">Kesting, Treiber &amp; Helbing, MOBIL</a>.</p></details></section></main><script>
-'use strict';const $=id=>document.getElementById(id), L=1000, DT=.1, MPH=.44704, colors=['#3978bf','#23856c'];const defs=[['d0','Fast lane demand',500,2600,50,1900,'veh/h'],['d1','Slow lane demand',500,2600,50,1200,'veh/h'],['v0','Fast lane desired speed',30,85,1,65,'mph'],['v1','Slow lane desired speed',30,85,1,55,'mph'],['j0','Fast lane restriction',5,65,1,15,'mph'],['j1','Slow lane restriction',5,65,1,30,'mph'],['T','Desired time gap',.6,2.8,.1,1.2,'s'],['s','Standstill gap',1,6,.5,2,'m'],['a','Acceleration',.5,3,.1,1.4,'m/s²'],['b','Comfortable braking',1,4,.1,2,'m/s²'],['duration','Congestion duration',10,120,5,35,'s'],['interval','Free flow between events',20,150,5,65,'s'],['zone','Restriction length',30,300,10,130,'m'],['courtesy','Lane change courtesy',0,1,.05,.3,''],['gain','Lane change incentive',.1,2,.1,.5,'m/s²'],['rate','Playback speed',.5,12,.5,4,'×']];let C={};for(const [id,name,min,max,step,val,unit] of defs){C[id]=val;const e=document.createElement('label');e.className='control';e.innerHTML=`<span>${name}<b id="${id}Out">${val} ${unit}</b></span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}">`; $('controls').append(e);$(id).oninput=()=>{C[id]=+$(id).value;$(id+'Out').textContent=C[id]+' '+unit;};}function set(id,v){$(id).value=v;$(id).oninput()}
-let cars=[],time=0,seq=0,arr=[0,0],pending=[0,0],exits=[[],[]],trips=[[],[]],history=[],changes=0,active=false,until=0,next=25,paused=false,lastSample=-1,seed=42,accum=0;function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}function make(l,x,v){let truck=$('trucks').checked&&l===1&&rand()<.18;return {id:seq++,l,entry:l,x,v,len:truck?12:5,f:$('hetero').checked?.88+.24*rand():1,truck,born:time,cd:0,y:l,old:l,transition:0,a:0};}function lanes(){return [0,1].map(l=>cars.filter(c=>c.l===l||c.transition>0&&c.old===l).sort((a,b)=>a.x-b.x));}function reset(){cars=[];time=0;seq=0;arr=[0,0];pending=[0,0];exits=[[],[]];trips=[[],[]];history=[];changes=0;active=false;until=0;next=25;lastSample=-1;seed=42;accum=0;for(let l=0;l<2;l++){let v=C['v'+l]*MPH,spacing=Math.max(12,v*3600/C['d'+l]);for(let x=10+l*8;x<L-10;x+=spacing){let c=make(l,x,v);c.born=null;cars.push(c)}}render();}function start(){active=true;until=time+C.duration}function clear(){active=false;next=time+C.interval}function desired(c,l){let v=C['v'+l]*MPH*c.f*(c.truck?.82:1);if(active&&c.x>=700&&c.x<700+C.zone)v=Math.min(v,C['j'+l]*MPH);return Math.max(1,v)}function acceleration(c,lead,l){let v=c.v,v0=desired(c,l),a=C.a*(c.truck?.65:1),s=lead?Math.max(.1,lead.x-lead.len-c.x):1e6,dv=lead?v-lead.v:0,T=C.T*(c.truck?1.25:1);let star=C.s+Math.max(0,v*T+v*dv/(2*Math.sqrt(a*C.b)));return Math.max(-9,Math.min(a,a*(1-(v/v0)**4-(star/s)**2)))}function neighbors(c,list){let ahead=null,behind=null;for(const o of list){if(o===c)continue;if(o.x>=c.x){ahead=o;break}behind=o}return [ahead,behind]}
-function step(){time+=DT;if(active&&time>=until)clear();if(!active&&$('auto').checked&&time>=next)start();let lists=lanes();for(let l=0;l<2;l++){arr[l]+=C['d'+l]/3600*DT;while(arr[l]>=1){arr[l]--;pending[l]++}let first=lists[l][0];if(pending[l]>0&&(!first||first.x-first.len>Math.max(15,C.s+6))){let v=Math.min(C['v'+l]*MPH,first?Math.max(0,(first.x-first.len-C.s)/C.T):100);let c=make(l,0,v);cars.push(c);pending[l]--;lists[l].unshift(c)}}
-if($('switch').checked){for(const c of cars){if(c.cd>time||c.transition>0||rand()>.12)continue;let l=c.l,t=1-l,[lead,back]=neighbors(c,lists[l]),[front,rear]=neighbors(c,lists[t]);if(front&&front.x-front.len-c.x<C.s+Math.max(3,c.v*C.T*.55))continue;if(rear&&c.x-c.len-rear.x<C.s+Math.max(3,rear.v*C.T*.75))continue;let before=acceleration(c,lead,l),after=acceleration(c,front,t),rearNew=rear?acceleration(rear,c,t):0;if(rearNew< -C.b)continue;let penalty=rear?Math.max(0,acceleration(rear,front,t)-rearNew):0;let benefit=back?acceleration(back,lead,l)-acceleration(back,c,l):0;if(after-before+C.courtesy*(benefit-penalty)>C.gain){c.old=l;c.l=t;c.transition=1;c.cd=time+8;changes++;lists=lanes()}}}
-lists=lanes();let plans=new Map();for(const c of cars){let [lead]=neighbors(c,lists[c.l]);let a=acceleration(c,lead,c.l);if(c.transition>0){let [other]=neighbors(c,lists[c.old]);a=Math.min(a,acceleration(c,other,c.old))}let v=Math.max(0,c.v+a*DT);plans.set(c,{x:c.x+(c.v+v)/2*DT,v,a})} // resolve forward to backward, including both reserved lanes
-for(const c of [...cars].sort((a,b)=>b.x-a.x)){let p=plans.get(c),limit=Infinity;for(const l of c.transition>0?[c.l,c.old]:[c.l]){let [lead]=neighbors(c,lists[l]);if(lead)limit=Math.min(limit,plans.get(lead).x-lead.len-.2)}let x=Math.max(c.x,Math.min(p.x,limit));c.v=Math.min(p.v,(x-c.x)/DT);c.x=x;c.a=p.a;c.y+=(c.l-c.y)*Math.min(1,DT*5);c.transition=Math.max(0,c.transition-DT);if(!c.transition)c.y=c.l;}
-cars=cars.filter(c=>{if(c.x-c.len<L)return true;exits[c.l].push(time);if(c.born!==null)trips[c.entry].push(time-c.born);return false});for(let l=0;l<2;l++)exits[l]=exits[l].filter(t=>t>time-60);if(Math.floor(time)>lastSample){lastSample=Math.floor(time);history.push({t:time,j:active,m:stats()});if(history.length>3600)history.shift()}}
-function stats(){return [0,1].map(l=>{let a=cars.filter(c=>c.l===l),n=a.length,v=n?a.reduce((s,c)=>s+c.v,0)/n/MPH:0,slow=a.filter(c=>c.v<15*MPH),s=slow.length?Math.max(...slow.map(c=>c.x))-Math.min(...slow.map(c=>c.x-c.len)):0,ordered=[...a].sort((a,b)=>a.x-b.x),g=0;for(let i=1;i<n;i++)g+=ordered[i].x-ordered[i].len-ordered[i-1].x;return {n,v,k:n,q:n*v*1.609344,exit:exits[l].length*3600/Math.max(1,Math.min(60,time)),slow:slow.length,span:s,gap:n>1?g/(n-1):null,trip:trips[l].length?trips[l].reduce((a,b)=>a+b,0)/trips[l].length:null,wait:pending[l],completed:trips[l].length}})}
-function ctx(id){let el=$(id),r=el.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(el.width!==Math.round(r.width*d)||el.height!==Math.round(r.height*d)){el.width=Math.round(r.width*d);el.height=Math.round(r.height*d)}let c=el.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,r.width,r.height);return [c,r.width,r.height]}
-function road(){let [c,w,h]=ctx('road'),x=m=>m/L*w;c.fillStyle='#29333e';c.fillRect(0,25,w,112);if(active){c.fillStyle='#d99a3444';c.fillRect(x(700),25,x(C.zone),112)}c.strokeStyle='#a3aeb9';c.lineWidth=1;c.beginPath();c.moveTo(0,25);c.lineTo(w,25);c.moveTo(0,137);c.lineTo(w,137);c.stroke();c.setLineDash([14,10]);c.beginPath();c.moveTo(0,81);c.lineTo(w,81);c.stroke();c.setLineDash([]);for(const a of cars){let y=53+a.y*56,ww=x(a.len);c.fillStyle=colors[a.l];c.fillRect(x(a.x)-ww,y-9,ww,18);if($('brake').checked&&a.a<-.7){c.fillStyle='#ff625d';c.fillRect(x(a.x)-ww,y-8,Math.min(2,ww),16)}}c.fillStyle=getComputedStyle(document.body).color;c.font='12px system-ui';c.fillText('Fast lane →',4,17);c.fillText('Slow lane →',4,154);c.fillText('1 km roadway',Math.max(4,w-90),154);c.strokeStyle='#fff';c.beginPath();c.moveTo(w-1,25);c.lineTo(w-1,137);c.stroke()}
-function plot(id,scatter){let [c,w,h]=ctx(id),m=34,r=10,b=22,top=8,ink=getComputedStyle(document.body).color;let H=history.slice(-180),xmin=scatter?0:Math.max(0,time-180),xmax=scatter?Math.max(160,...H.flatMap(a=>a.m.map(z=>z.k))):Math.max(180,time),ymax=scatter?Math.max(2600,...H.flatMap(a=>a.m.map(z=>z.q))):Math.max(85,C.v0,C.v1),X=x=>m+(x-xmin)/(xmax-xmin)*(w-m-r),Y=y=>h-b-y/ymax*(h-b-top);c.font='10px system-ui';c.fillStyle=ink;c.strokeStyle='#8793a755';for(let i=0;i<=4;i++){let y=i*ymax/4;c.beginPath();c.moveTo(m,Y(y));c.lineTo(w-r,Y(y));c.stroke();c.fillText(Math.round(y),0,Y(y)+3);let x=xmin+i*(xmax-xmin)/4;c.fillText(Math.round(x),X(x)-8,h-5)}if(!scatter){c.fillStyle='#d99a3425';for(let a of H)if(a.j)c.fillRect(X(a.t),top,Math.max(1,X(a.t+1)-X(a.t)),h-b-top)}for(let l=0;l<2;l++){c.strokeStyle=colors[l];c.fillStyle=colors[l];c.lineWidth=2;if(scatter){c.globalAlpha=.8;c.beginPath();for(let i=0;i<100;i++){let v=C['v'+l]*MPH*i/100,s=(C.s+v*C.T)/Math.sqrt(1-(i/100)**4),k=1000/(s+5),q=k*v*3.6;i?c.lineTo(X(k),Y(q)):c.moveTo(X(k),Y(q))}c.stroke();c.globalAlpha=.4;for(let a of H){let z=a.m[l];c.fillRect(X(z.k)-1,Y(z.q)-1,3,3)}c.globalAlpha=1}else{c.beginPath();H.forEach((a,i)=>i?c.lineTo(X(a.t),Y(a.m[l].v)):c.moveTo(X(a.t),Y(a.m[l].v)));c.stroke()}}}
-function render(){road();plot('chart',false);plot('fund',true);let m=stats(),f=(n,d=0)=>n===null?'—':n.toFixed(d),rows=[['Vehicles','n',0],['Mean speed (mph)','v',1],['Density (veh/km)','k',0],['Mean bumper gap (m)','gap',1],['Spatial flow (veh/h)','q',0],['Exit flow (veh/h)','exit',0],['Vehicles below 15 mph','slow',0],['Slow vehicle span (m)','span',0],['Entry backlog','wait',0],['Mean completed trip (s)','trip',1],['Completed trips by entry lane','completed',0]];$('metrics').innerHTML=rows.map(([name,key,d])=>`<tr><td>${name}</td><td>${f(m[0][key],d)}</td><td>${f(m[1][key],d)}</td></tr>`).join('');$('status').textContent=`${time.toFixed(0)} s simulated · ${active?'Congestion active':'Free flow / recovery'} · ${changes} lane changes · ${m[0].v<m[1].v?'Slow lane currently faster':'Fast lane currently as fast or faster'}`}
-$('play').onclick=()=>{paused=!paused;$('play').textContent=paused?'Resume':'Pause'};$('reset').onclick=reset;$('jam').onclick=start;$('clear').onclick=clear;$('preset').onchange=()=>{let p=$('preset').value;for(const [id,,, , ,val] of defs)set(id,val);if(p==='equal'){set('d0',1500);set('d1',1500);set('j0',25);set('j1',25)}if(p==='right'){set('j0',40);set('j1',10)}if(p==='dense'){set('d0',2400);set('d1',2000);set('j0',20);set('j1',20);set('duration',60)}reset()};$('export').onclick=()=>{let keys=['n','v','k','q','exit','slow','span','gap','trip','wait','completed'];let csv=['seconds,congestion,'+['fast','slow'].flatMap(l=>keys.map(k=>l+'_'+k)).join(','),...history.map(a=>[a.t.toFixed(1),+a.j,...a.m.flatMap(z=>keys.map(k=>z[k]??''))].join(','))].join('\n');let u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='traffic_metrics.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};let prev=performance.now(),lastDraw=0;function frame(now){if(!paused){accum+=Math.min(.15,(now-prev)/1000)*C.rate;while(accum>=DT){step();accum-=DT}}prev=now;if(now-lastDraw>50){render();lastDraw=now}requestAnimationFrame(frame)}reset();requestAnimationFrame(frame);
-</script></html>
+:root{color-scheme:light dark;--bg:#f5f6f8;--panel:#fff;--ink:#172333;--muted:#596779;--line:#d9dfe6;--blue:#3978bf;--green:#23856c} @media(prefers-color-scheme:dark){:root{--bg:#14191f;--panel:#202731;--ink:#e8edf4;--muted:#aab7c7;--line:#394452}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}main{max-width:1150px;margin:auto;padding:22px}h1{font-size:27px;margin:0}h2{font-size:17px;margin:0 0 12px}p{line-height:1.5;color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px;cursor:pointer}button:hover{border-color:var(--blue)}canvas{width:100%;display:block}#chart{height:190px}#fund{height:190px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px}.control{display:grid;gap:5px;margin:12px 0}.control span{display:flex;justify-content:space-between;gap:8px}input[type=range]{width:100%;accent-color:var(--blue)}small{color:var(--muted)}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}.blue{color:var(--blue)}.green{color:var(--green)}.scroll{overflow:auto}a{color:var(--blue)}summary{cursor:pointer} @media(max-width:550px){main{padding:10px}.panel{padding:11px}td,th{font-size:12px}}
+.lane-input{width:6em}.series{margin:10px 0}.lane-key{font-weight:700}label select{max-width:100%}details.panel summary{font-weight:700}canvas{min-width:0}</style></head><body><main>
+  <h1>Traffic flow laboratory</h1>
+  <p>Test how demand, lane changes, and roadside congestion affect a 1 km highway.</p>
+  <section class="panel" aria-label="Simulation controls">
+    <div class="row">
+      <button id="play">Pause</button><button id="reset">Reset</button>
+      <button id="jam">Start congestion</button><button id="clear">Clear congestion</button>
+      <button id="export">Export CSV</button><label>Experiment <select id="preset"></select></label>
+    </div>
+    <p id="status"></p>
+    <canvas id="road" aria-label="Highway schematic, traffic moving right"></canvas>
+    <small>Vehicle colors show entry lanes. Amber marks the restriction. The white line marks the exit detector.</small>
+  </section>
+  <details class="panel" open><summary>Roadway configuration</summary>
+    <div class="row">
+      <label>Lanes <select id="count"><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+      <label>Demand mode <select id="demand"><option value="independent">Independent lane demand</option><option value="fixed">Fixed total demand</option></select></label>
+      <label id="totalSetting" hidden>Total demand (veh/h) <input class="lane-input" id="total" type="number" min="0" max="20000" value="3100"></label>
+    </div>
+    <small>Changing the lane count resets traffic and measurements. Fixed demand is shared in proportion to lane weights.</small>
+  </details>
+  <details class="panel"><summary>Lane configuration</summary><div class="scroll"><table id="laneSettings"></table></div></details>
+  <details class="panel"><summary>Congestion events</summary>
+    <div class="row">
+      <label>Congestion Event <select id="event"></select></label>
+      <label>Impact <select id="impact"><option value="manual">Manual restrictions</option><option value="proximity">Roadside proximity model</option></select></label>
+      <label><input type="checkbox" id="animate" checked> Roadside animations</label>
+      <label><input type="checkbox" id="auto" checked> Repeat congestion cycle</label>
+      <label><input type="checkbox" id="randomPosition"> Randomize event position</label>
+    </div>
+    <div class="grid" id="eventControls"></div>
+    <div id="proximity" hidden><div class="grid" id="proximityControls"></div><small>Illustrative model. The speed reduction is severity × influence raised to the lane’s distance from the shoulder.</small></div>
+    <small>Event type and position are picked at onset. The restriction starts at the event and shifts upstream near the exit so it keeps its configured length.</small>
+  </details>
+  <details class="panel"><summary>Driver behavior</summary>
+    <div class="grid" id="driverControls"></div>
+    <div class="row"><label><input type="checkbox" id="hetero" checked> Driver variability</label><label><input type="checkbox" id="brake"> Brake lights</label></div>
+  </details>
+  <details class="panel"><summary>Lane changing</summary>
+    <label><input type="checkbox" id="switch"> Allow lane changes</label><div class="grid" id="changeControls"></div>
+  </details>
+  <details class="panel"><summary>Simulation controls</summary><div class="grid" id="playbackControls"></div><small>Reset repeats the seeded initial conditions with the current settings.</small></details>
+  <details class="panel" open><summary>Measurements and charts</summary>
+    <div class="scroll"><table id="metrics"></table></div>
+    <div class="row series" id="series" aria-label="Visible chart series"></div>
+    <div class="grid">
+      <div><h2>Average speed over time (mph)</h2><canvas id="chart" aria-label="Lane speed over time"></canvas><small>Horizontal axis: simulated seconds. Shading marks congestion.</small></div>
+      <div><h2>Flow versus density</h2><canvas id="fund" aria-label="Lane flow versus density"></canvas><small>Points: measured spatial flow. Curves: IDM equilibrium. Axes: veh/km and veh/h.</small></div>
+    </div>
+  </details>
+  <details class="panel"><summary>Models and interpretation</summary>
+    <p>Vehicles follow the Intelligent Driver Model (IDM): a = a₀[1 − (v/v₀)⁴ − (s*/s)²], where s* = s₀ + max(0, vT + vΔv/(2√(a₀b))). Optional adjacent lane changes use a MOBIL-inspired incentive, courtesy and safety checks. Both lanes are reserved during a maneuver.</p>
+    <p>Spatial flow is density times mean speed. Exit flow uses crossings in the last 60 simulated seconds, or elapsed time if shorter. Queue span covers the first to last vehicle below 15 mph and can include gaps. Trip time excludes entry backlog and is attributed to the entry lane. Exit flow uses the exit lane. Completed-trip lane residence counts seconds in each occupied lane across all completed trips.</p>
+    <p>The curves use s = (s₀ + vT)/√(1 − (v/v₀)⁴), k = 1000/(s + 5), and q = 3.6vk for standard cars. They are theoretical references. Neither the roadside proximity model nor the default scenario is calibrated to real traffic.</p>
+    <p><a href="https://en.wikipedia.org/wiki/Intelligent_driver_model">IDM equations</a> · <a href="https://mtreiber.de/publications/MOBIL.pdf">Kesting, Treiber &amp; Helbing, MOBIL</a></p>
+  </details>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const L = 1000, DT = .1, MPH = .44704, GAP = .2;
+const outer = [
+  { id: 1, color: '#3978bf', demand: 1900, speed: 65, limit: 15, weight: 1, trucks: 0 },
+  { id: 5, color: '#23856c', demand: 1200, speed: 55, limit: 30, weight: 1, trucks: 0 }
+];
+const middle = new Map();
+const palette = ['#ad63cb', '#c67524', '#c95079'];
+const settings = {};
+const ranges = [
+  ['eventControls','position','Event Position',0,100,1,70,'%'],
+  ['eventControls','zone','Restriction length',30,300,10,130,'m'],
+  ['eventControls','duration','Congestion duration',10,120,5,35,'s'],
+  ['eventControls','interval','Free flow between events',20,150,5,65,'s'],
+  ['proximityControls','severity','Event severity',0,1,.01,.75,''],
+  ['proximityControls','influence','Cross lane influence',0,1,.01,.55,''],
+  ['proximityControls','minimum','Minimum restricted speed',0,30,1,5,'mph'],
+  ['driverControls','T','Desired time gap',.6,2.8,.1,1.2,'s'],
+  ['driverControls','s','Standstill gap',1,6,.5,2,'m'],
+  ['driverControls','a','Acceleration',.5,3,.1,1.4,'m/s²'],
+  ['driverControls','b','Comfortable braking',1,4,.1,2,'m/s²'],
+  ['changeControls','courtesy','Lane change courtesy',0,1,.05,.3,''],
+  ['changeControls','gain','Lane change incentive',.1,2,.1,.5,'m/s²'],
+  ['changeControls','cooldown','Lane change cooldown',2,20,1,8,'s'],
+  ['playbackControls','rate','Playback speed',.5,12,.5,4,'×']
+];
+for (const [group,id,label,min,max,step,value,unit] of ranges) {
+  const control = document.createElement('label');
+  control.className = 'control';
+  control.innerHTML = `<span>${label}<b id="${id}Out"></b></span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}">`;
+  $(group).append(control);
+  $(id).oninput = () => {
+    settings[id] = Number($(id).value);
+    $(id + 'Out').textContent = `${settings[id]} ${unit}`.trim();
+  };
+  setRange(id,value);
+}
+function setRange(id,value) {
+  $(id).value = value;
+  $(id).oninput();
+}
+const eventNames = {
+  none:'No visible cause', collision:'Minor collision', police:'Police activity',
+  disabled:'Disabled vehicle', tow:'Roadside assistance', work:'Roadwork',
+  ambulance:'Emergency response', debris:'Debris', random:'Random event'
+};
+const visibleEvents = Object.keys(eventNames).slice(1,-1);
+const presets = {
+  hypothesis:'Hypothesis', equal:'Equal demand and restriction', right:'Right lane bottleneck',
+  dense:'High demand / shockwaves', comparison:'Equal lane comparison',
+  rubberneck:'Roadside rubbernecking', saturation:'Fast lane saturation',
+  redistribution:'Lane redistribution', capacity:'Roadway capacity comparison', recovery:'Congestion recovery'
+};
+for (const [id, options] of [['event',eventNames],['preset',presets]]) {
+  for (const [value,label] of Object.entries(options)) $(id).add(new Option(label,value));
+}
+let lanes, cars, history, time, tick, seed, eventSeed, sequence, event, nextEvent;
+let paused = false, accumulator = 0;
+const hiddenSeries = new Set();
+
+function configureLanes() {
+  const count = Number($('count').value);
+  lanes = [outer[0]];
+  for (let i = 1; i < count - 1; i++) {
+    const id = i + 1;
+    if (!middle.get(id)?.edited) {
+      const fraction = i / (count - 1);
+      const config = { id, color:palette[i - 1], weight:1, trucks:0 };
+      for (const key of ['demand','speed','limit']) {
+        config[key] = outer[0][key] + fraction * (outer[1][key] - outer[0][key]);
+      }
+      if ($('preset').value === 'redistribution') config.limit = outer[0].limit;
+      middle.set(id,config);
+    }
+    lanes.push(middle.get(id));
+  }
+  lanes.push(outer[1]);
+  lanes.forEach((lane,i) => {
+    lane.name = i === 0 ? 'Fast' : i === count - 1 ? 'Slow' : count === 3 ? 'Middle' : 'Middle ' + i;
+  });
+  buildLaneControls();
+  $('series').replaceChildren(...lanes.map(lane => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !hiddenSeries.has(lane.id);
+    input.onchange = () => input.checked ? hiddenSeries.delete(lane.id) : hiddenSeries.add(lane.id);
+    label.append(input, ' ', laneHeading(lane));
+    return label;
+  }));
+  reset();
+}
+function laneHeading(lane) {
+  const span = document.createElement('span');
+  span.className = 'lane-key';
+  span.style.color = lane.color;
+  span.textContent = lane.name;
+  return span;
+}
+function header(table, label, total = false) {
+  const row = table.createTHead().insertRow();
+  for (const value of [label,...lanes.map(laneHeading),...(total ? ['Roadway'] : [])]) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.append(value);
+    row.append(th);
+  }
+}
+function buildLaneControls() {
+  const fixed = $('demand').value === 'fixed';
+  $('totalSetting').hidden = !fixed;
+  const table = $('laneSettings');
+  table.replaceChildren();
+  header(table,'Parameter');
+  const fields = [
+    ['demand','Arrival demand (veh/h)',0,2600], ['weight','Demand weight',0,100],
+    ['speed','Desired speed (mph)',5,85], ['limit','Manual restriction (mph)',0,85],
+    ['trucks','Truck share (%)',0,100]
+  ];
+  const body = table.createTBody();
+  for (const [key,label,min,max] of fields) {
+    if (key === (fixed ? 'demand' : 'weight')) continue;
+    const row = body.insertRow();
+    row.insertCell().textContent = label;
+    for (const lane of lanes) {
+      const input = document.createElement('input');
+      Object.assign(input,{type:'number',min,max,step:'any',value:lane[key],className:'lane-input'});
+      input.setAttribute('aria-label',lane.name + ' lane ' + label);
+      input.onchange = () => {
+        if (input.value !== '') {
+          lane[key] = Math.min(max,Math.max(min,Number(input.value)));
+          lane.edited = true;
+        }
+        input.value = lane[key];
+      };
+      row.insertCell().append(input);
+    }
+  }
+}
+function demandFor(lane) {
+  if ($('demand').value === 'independent') return lane.demand;
+  const total = Math.max(0,Math.min(20000,Number($('total').value)));
+  const weights = lanes.reduce((sum,item) => sum + item.weight,0);
+  return total * (weights ? lane.weight / weights : 1 / lanes.length);
+}
+function random() {
+  seed = (Math.imul(1664525,seed) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+function eventRandom() {
+  eventSeed = (Math.imul(1664525,eventSeed) + 1013904223) >>> 0;
+  return eventSeed / 4294967296;
+}
+function makeVehicle(index,x,v,born) {
+  const lane = lanes[index];
+  const truck = lane.trucks > 0 && random() < lane.trucks / 100;
+  return {
+    id:sequence++, lane:index, entry:index, x,v,born,truck, length:truck ? 12 : 5,
+    factor:$('hetero').checked ? .88 + .24 * random() : 1,
+    color:lane.color, origin:index, progress:1, cooldown:0, a:0, residence:lanes.map(() => 0)
+  };
+}
+function reset() {
+  cars = []; history = []; time = 0; tick = 0; sequence = 0; accumulator = 0;
+  seed = 42; eventSeed = 97; event = null; nextEvent = 25;
+  for (const [i,lane] of lanes.entries()) {
+    Object.assign(lane,{ vehicles:[], arrivals:0, backlog:0, exits:[], trips:0, tripTime:0, residence:0, incoming:0, outgoing:0 });
+    const speed = lane.speed * MPH;
+    if (!demandFor(lane)) continue;
+    const spacing = Math.max(12.2,speed * 3600 / demandFor(lane));
+    for (let x = 10 + i * 8; x < L - 10; x += spacing) cars.push(makeVehicle(i,x,speed,null));
+  }
+  indexVehicles();
+  render();
+}
+
+// Congestion has its own clock and random stream, independent of rendering and driver variability.
+function startEvent() {
+  if (restrictionActive()) return;
+  let type = $('event').value;
+  if (type === 'random') type = visibleEvents[Math.floor(eventRandom() * visibleEvents.length)];
+  const maxPosition = L;
+  const position = $('randomPosition').checked ? 100 + eventRandom() * (maxPosition - 200) : L * settings.position / 100;
+  event = {type, position:Math.min(maxPosition,position), start:time, end:time + settings.duration, cleared:null};
+}
+function clearEvent() {
+  if (!event || event.cleared !== null) return;
+  event.cleared = time;
+  nextEvent = time + settings.interval;
+}
+function restrictionActive() {
+  return event !== null && event.cleared === null;
+}
+function phase() {
+  if (restrictionActive()) return time - event.start < 2 ? 'Onset' : 'Active';
+  return event && time - event.cleared < 2 ? 'Cleared' : 'Inactive';
+}
+function restrictedSpeed(index) {
+  const lane = lanes[index];
+  if ($('impact').value === 'manual') return Math.min(lane.speed,lane.limit);
+  const distance = lanes.length - 1 - index;
+  const factor = settings.severity * settings.influence ** distance;
+  return Math.min(lane.speed,Math.max(settings.minimum,lane.speed * (1 - factor)));
+}
+function zoneStart() {
+  return Math.min(event.position,L - settings.zone);
+}
+function desiredSpeed(car,index) {
+  const free = lanes[index].speed * MPH * car.factor * (car.truck ? .82 : 1);
+  if (!restrictionActive() || car.x >= zoneStart() + settings.zone) return free;
+  const target = Math.min(free,restrictedSpeed(index) * MPH);
+  const distance = Math.max(0,zoneStart() - car.x);
+  return Math.max(.05,Math.min(free,Math.sqrt(target ** 2 + 2 * settings.b * distance)));
+}
+function acceleration(car,leader,index) {
+  const desired = desiredSpeed(car,index);
+  const a = settings.a * (car.truck ? .65 : 1);
+  const gap = leader ? Math.max(.1,leader.x - leader.length - car.x) : Infinity;
+  const relative = leader ? car.v - leader.v : 0;
+  const headway = settings.T * (car.truck ? 1.25 : 1);
+  const targetGap = settings.s + Math.max(0,car.v * headway + car.v * relative / (2 * Math.sqrt(a * settings.b)));
+  return Math.max(-9,a * (1 - (car.v / desired) ** 4 - (targetGap / gap) ** 2));
+}
+function indexVehicles() {
+  for (const lane of lanes) lane.vehicles = [];
+  for (const car of cars) {
+    lanes[car.lane].vehicles.push(car);
+    if (car.progress < 1) lanes[car.origin].vehicles.push(car);
+  }
+  for (const lane of lanes) lane.vehicles.sort((a,b) => a.x - b.x || a.id - b.id);
+}
+function generateVehicles() {
+  for (const [i,lane] of lanes.entries()) {
+    lane.arrivals += demandFor(lane) * DT / 3600;
+    const arrivals = Math.floor(lane.arrivals);
+    lane.arrivals -= arrivals;
+    lane.backlog += arrivals;
+    const first = lane.vehicles[0];
+    if (!lane.backlog || (first && first.x - first.length <= Math.max(15,settings.s + 6))) continue;
+    const speed = Math.min(lane.speed * MPH,first ? (first.x - first.length - settings.s) / settings.T : Infinity);
+    const car = makeVehicle(i,0,speed,time);
+    cars.push(car);
+    lane.vehicles.unshift(car);
+    lane.backlog--;
+  }
+}
+function neighbors(car,list) {
+  let rear;
+  for (const other of list) {
+    if (other === car) continue;
+    if (other.x >= car.x) return [other,rear];
+    rear = other;
+  }
+  return [undefined,rear];
+}
+function changeLanes() {
+  // Entry order breaks ties. Accepted maneuvers reserve both lanes immediately.
+  for (const car of cars) {
+    if (car.progress < 1 || time < car.cooldown || random() > .12) continue;
+    const source = car.lane;
+    const [leader,follower] = neighbors(car,lanes[source].vehicles);
+    const before = acceleration(car,leader,source);
+    const relief = follower ? acceleration(follower,leader,source) - acceleration(follower,car,source) : 0;
+    let best = settings.gain, destination = source;
+    for (const target of [source - 1,source + 1]) {
+      if (!lanes[target]) continue;
+      const [front,rear] = neighbors(car,lanes[target].vehicles);
+      if (front && front.x - front.length - car.x < settings.s + Math.max(3,car.v * settings.T * .55)) continue;
+      if (rear && car.x - car.length - rear.x < settings.s + Math.max(3,rear.v * settings.T * .75)) continue;
+      const after = acceleration(car,front,target);
+      const rearAfter = rear ? acceleration(rear,car,target) : 0;
+      if (after < -settings.b || rearAfter < -settings.b) continue;
+      const penalty = rear ? Math.max(0,acceleration(rear,front,target) - rearAfter) : 0;
+      const gain = after - before + settings.courtesy * (relief - penalty);
+      if (gain > best) { best = gain; destination = target; }
+    }
+    if (destination === source) continue;
+    car.origin = source; car.lane = destination; car.progress = 0;
+    car.cooldown = time + settings.cooldown;
+    lanes[source].outgoing++;
+    lanes[destination].incoming++;
+    const target = lanes[destination].vehicles;
+    const position = target.findIndex(other => other.x > car.x);
+    target.splice(position < 0 ? target.length : position,0,car);
+  }
+}
+function moveVehicles() {
+  const leaders = lanes.map(lane => new Map(lane.vehicles.map((car,i,list) => [car,list[i + 1]])));
+  for (const car of cars) {
+    const leader = leaders[car.lane].get(car);
+    car.a = acceleration(car,leader,car.lane);
+    if (car.progress < 1) car.a = Math.min(car.a,acceleration(car,leaders[car.origin].get(car),car.origin));
+    car.nextSpeed = Math.max(0,car.v + car.a * DT);
+  }
+  // Resolve leaders before followers and cap displacement in both reserved lanes.
+  for (const car of [...cars].sort((a,b) => b.x - a.x || b.id - a.id)) {
+    let limit = Infinity;
+    for (const i of car.progress < 1 ? [car.lane,car.origin] : [car.lane]) {
+      const leader = leaders[i].get(car);
+      if (leader) limit = Math.min(limit,leader.x - leader.length - GAP);
+    }
+    const travel = Math.max(0,Math.min((car.v + car.nextSpeed) * DT / 2,limit - car.x));
+    if (travel < (car.v + car.nextSpeed) * DT / 2) car.nextSpeed = Math.min(car.nextSpeed,travel / DT);
+    car.x += travel;
+    car.v = car.nextSpeed;
+    if (car.born !== null) car.residence[car.lane] += DT;
+    car.progress = Math.min(1,car.progress + DT);
+  }
+  cars = cars.filter(car => {
+    if (car.x - car.length < L) return true;
+    lanes[car.lane].exits.push(time);
+    if (car.born !== null) {
+      lanes[car.entry].trips++;
+      lanes[car.entry].tripTime += time - car.born + DT;
+      car.residence.forEach((seconds,i) => lanes[i].residence += seconds);
+    }
+    return false;
+  });
+  indexVehicles();
+}
+function step() {
+  tick++;
+  time = tick * DT;
+  if (restrictionActive() && time >= event.end) clearEvent();
+  else if (!restrictionActive() && $('auto').checked && time >= nextEvent) startEvent();
+  generateVehicles();
+  if ($('switch').checked) changeLanes();
+  moveVehicles();
+  for (const lane of lanes) while (lane.exits.length && lane.exits[0] <= time - 60) lane.exits.shift();
+  if (tick % 10 === 0) {
+    history.push(snapshot());
+    if (history.length > 3600) history.shift();
+  }
+}
+
+const rows = [
+  ['demand','Demand (veh/h)',1], ['count','Vehicles',0], ['speed','Mean speed (mph)',1],
+  ['density','Density (veh/km)',0], ['gap','Mean bumper gap (m)',1],
+  ['flow','Spatial flow (veh/h)',0], ['exit','Exit flow (veh/h)',0],
+  ['slow','Vehicles below 15 mph',0], ['span','Slow vehicle span (m)',1],
+  ['backlog','Entry backlog',0], ['trip','Mean completed trip (s)',1],
+  ['trips','Completed trips by entry lane',0], ['residence','Completed-trip lane residence (s)',1],
+  ['incoming','Incoming lane changes',0], ['outgoing','Outgoing lane changes',0],
+  ['changes','Total lane changes',0]
+];
+function snapshot() {
+  const metrics = lanes.map((lane,i) => {
+    const vehicles = lane.vehicles.filter(car => car.lane === i);
+    const count = vehicles.length;
+    const speed = count ? vehicles.reduce((sum,car) => sum + car.v,0) / count / MPH : null;
+    const slow = vehicles.filter(car => car.v < 15 * MPH);
+    let gap = 0;
+    for (let j = 1; j < count; j++) gap += vehicles[j].x - vehicles[j].length - vehicles[j-1].x;
+    return {
+      laneId:lane.id, laneName:lane.name, demand:demandFor(lane), count,speed,density:count,
+      gap:count > 1 ? gap / (count - 1) : null, flow:count * speed * 1.609344,
+      exit:lane.exits.length * 3600 / Math.max(1,Math.min(60,time)),
+      slow:slow.length, span:slow.length ? slow.at(-1).x - Math.min(...slow.map(car => car.x - car.length)) : 0,
+      backlog:lane.backlog, trip:lane.trips ? lane.tripTime / lane.trips : null,
+      trips:lane.trips, residence:lane.residence, incoming:lane.incoming, outgoing:lane.outgoing,
+      weight:lane.weight, desiredMph:lane.speed, manualLimitMph:lane.limit,
+      restrictedMph:restrictedSpeed(i), truckPercent:lane.trucks
+    };
+  });
+  const sum = key => metrics.reduce((n,m) => n + m[key],0);
+  const count = sum('count'), trips = sum('trips');
+  const total = {
+    demand:sum('demand'),count,exit:sum('exit'),backlog:sum('backlog'),trips,changes:sum('outgoing'),
+    speed:count ? metrics.reduce((n,m) => n + m.speed * m.count,0) / count : null,
+    trip:trips ? lanes.reduce((n,lane) => n + lane.tripTime,0) / trips : null
+  };
+  return {
+    time, active:restrictionActive(), metrics,total,
+    config:{
+      laneCount:lanes.length, eventType:event ? event.type : $('event').value,
+      eventSelection:$('event').value, eventStatus:phase(), severity:settings.severity,
+      positionPercent:event ? event.position / L * 100 : settings.position,
+      impact:$('impact').value,demandMode:$('demand').value,auto:$('auto').checked,
+      randomPosition:$('randomPosition').checked,laneChanges:$('switch').checked,
+      driverVariability:$('hetero').checked, seed:42,
+      ...Object.fromEntries(Object.entries(settings).filter(([key]) => !['position','severity'].includes(key)))
+    }
+  };
+}
+function renderMetrics(sample) {
+  const table = $('metrics');
+  table.replaceChildren();
+  header(table,'Current road metrics',true);
+  const body = table.createTBody();
+  for (const [key,label,digits] of rows) {
+    const row = body.insertRow();
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.style.textAlign = 'left';
+    th.textContent = label;
+    row.append(th);
+    for (const entry of [...sample.metrics,sample.total]) row.insertCell().textContent = entry[key]?.toFixed(digits) ?? '—';
+  }
+}
+function exportCSV() {
+  const samples = history.length ? history : [snapshot()];
+  const first = samples[0];
+  const configKeys = Object.keys(first.config);
+  const laneKeys = [...Object.keys(first.metrics[0]),'changes'];
+  const csv = [
+    ['seconds',...configKeys,...laneKeys].join(','),
+    ...samples.flatMap(sample => [...sample.metrics,{laneId:'all',laneName:'Roadway',...sample.total}].map(entry =>
+      [sample.time,...configKeys.map(key => sample.config[key]),...laneKeys.map(key => entry[key] ?? '')].join(',')
+    ))
+  ].join('\n');
+  const url = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'traffic_metrics.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+
+function canvas(id) {
+  const el = $(id), rect = el.getBoundingClientRect();
+  const scale = Math.min(window.devicePixelRatio || 1,2);
+  const width = Math.round(rect.width * scale), height = Math.round(rect.height * scale);
+  if (el.width !== width) el.width = width;
+  if (el.height !== height) el.height = height;
+  const context = el.getContext('2d');
+  context.setTransform(scale,0,0,scale,0,0);
+  context.clearRect(0,0,rect.width,rect.height);
+  return [context,rect.width,rect.height];
+}
+function roadGeometry(width) {
+  const top = 27, laneHeight = 36, bottom = top + lanes.length * laneHeight;
+  return {top,bottom,laneHeight,shoulder:bottom + 21,height:bottom + 49,
+    x:meters => meters * width / L, y:index => top + (index + .5) * laneHeight};
+}
+function drawRoad() {
+  $('road').style.height = roadGeometry(0).height + 'px';
+  const [c,w] = canvas('road');
+  const g = roadGeometry(w);
+  c.fillStyle = '#29333e';
+  c.fillRect(0,g.top,w,g.bottom-g.top);
+  if (restrictionActive()) {
+    c.fillStyle = '#d99a3455';
+    c.fillRect(g.x(zoneStart()),g.top,g.x(settings.zone),g.bottom-g.top);
+  }
+  c.strokeStyle = '#a3aeb9';
+  for (let i = 0; i <= lanes.length; i++) {
+    c.setLineDash(i && i < lanes.length ? [14,10] : []);
+    const y = g.top + i * g.laneHeight;
+    c.beginPath(); c.moveTo(0,y); c.lineTo(w,y); c.stroke();
+  }
+  c.setLineDash([]);
+  c.save();
+  c.beginPath(); c.rect(0,g.top,w,g.bottom-g.top); c.clip();
+  for (const car of cars) {
+    const fraction = car.progress * car.progress * (3 - 2 * car.progress);
+    const y = g.y(car.origin + (car.lane - car.origin) * fraction);
+    c.fillStyle = car.color;
+    c.fillRect(g.x(car.x - car.length),y-7,g.x(car.length),14);
+    if ($('brake').checked && car.a < -.7) {
+      c.fillStyle = '#ff625d';
+      c.fillRect(g.x(car.x-car.length),y-6,Math.min(2,g.x(car.length)),12);
+    }
+  }
+  c.restore();
+  c.strokeStyle = '#fff';
+  c.beginPath(); c.moveTo(w-1,g.top); c.lineTo(w-1,g.bottom); c.stroke();
+  c.fillStyle = getComputedStyle(document.body).color;
+  c.font = '12px system-ui';
+  c.fillText('Traffic →',4,17);
+  c.textAlign = 'right';
+  c.fillText('1 km roadway',w-4,17);
+  c.textAlign = 'left';
+  drawEvent(c,g,w);
+}
+function drawEvent(c,g,width) {
+  if (!event || event.type === 'none' || phase() === 'Inactive') return;
+  const animate = $('animate').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!animate && !restrictionActive()) return;
+  const age = time - event.start, cleared = event.cleared === null ? 0 : time - event.cleared;
+  const blink = !animate || Math.floor(age * 3) % 2 === 0;
+  const x = Math.max(37,Math.min(width - 37,g.x(event.position)));
+  c.save();
+  c.translate(x,g.shoulder);
+  if (animate) c.globalAlpha = Math.max(0,Math.min(1,.35 + age * 2,1 - cleared / 2));
+  const rect = (x,y,w,h,color) => { c.fillStyle = color; c.fillRect(x,y,w,h); };
+  const vehicle = (x,y,color,angle = 0,length = 18) => {
+    c.save(); c.translate(x,y); c.rotate(angle);
+    rect(-length/2,-5,length,10,color);
+    rect(1,-4,4,8,'#374652');
+    c.restore();
+  };
+  const lamp = (x,y,color) => rect(x,y,4,4,color);
+  switch (event.type) {
+    case 'collision':
+      vehicle(-8,-3,'#8595aa',.22);
+      vehicle(9,4,'#b47642',-.32);
+      if (animate && age < .6) lamp(0,-6,'#ffca4e');
+      break;
+    case 'police':
+      vehicle(0,0,'#ccd8ea');
+      if (blink) lamp(-4,-6,'#ef4557');
+      if (!blink || !animate) lamp(1,-6,'#4e91ff');
+      break;
+    case 'disabled':
+      vehicle(0,0,'#8797ad');
+      if (blink) { lamp(-10,-5,'#ffbd49'); lamp(-10,2,'#ffbd49'); }
+      break;
+    case 'tow':
+      vehicle(11,0,'#8797ad');
+      c.save();
+      if (animate) c.translate(-Math.max(0,1-age)*14 + cleared*14,0);
+      vehicle(-14,0,'#d4983b',0,22);
+      rect(-23,-2,10,3,'#333f49');
+      c.restore();
+      break;
+    case 'work':
+      vehicle(8,0,'#dca13a',0,22);
+      for (const left of [-25,-18,-11]) {
+        c.fillStyle = '#ef8c35';
+        c.beginPath(); c.moveTo(left,5); c.lineTo(left+3,-3); c.lineTo(left+6,5); c.fill();
+      }
+      if (blink) lamp(6,-6,'#ffe173');
+      break;
+    case 'ambulance':
+      vehicle(0,0,'#eee9dd',0,24);
+      rect(-7,-1,7,2,'#dc4650'); rect(-5,-3,3,6,'#dc4650');
+      if (blink) lamp(8,-6,'#ff535c');
+      break;
+    case 'debris':
+      c.strokeStyle = '#a57245'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(-11,5); c.lineTo(10,-5); c.moveTo(1,0); c.lineTo(-2,-7); c.stroke();
+      rect(13,2,4,3,'#a57245');
+      break;
+  }
+  c.restore();
+}
+function plot(id,scatter) {
+  const [c,w,h] = canvas(id);
+  if (w < 55 || !h) return;
+  const recent = history.slice(-180);
+  const visible = lanes.map((lane,i) => ({lane,i})).filter(({lane}) => !hiddenSeries.has(lane.id));
+  const end = Math.max(180,time), start = scatter ? 0 : end - 180;
+  const values = recent.flatMap(sample => visible.map(({i}) => sample.metrics[i]));
+  const maxX = scatter ? Math.max(200,...values.map(m => m.density)) : end;
+  const curves = scatter ? visible.map(({lane}) => Array.from({length:100},(_,i) => {
+    const ratio = i / 100, speed = lane.speed * MPH * ratio;
+    const gap = (settings.s + speed * settings.T) / Math.sqrt(1 - ratio ** 4);
+    const density = L / (gap + 5);
+    return [density,density * speed * 3.6];
+  })) : [];
+  const maxY = scatter ? Math.max(2600,...values.map(m => m.flow),...curves.flat().map(point => point[1])) : 85;
+  const x = n => 38 + (n-start)/(maxX-start)*(w-53);
+  const y = n => h-22-n/maxY*(h-34);
+  c.font = '10px system-ui';
+  c.fillStyle = getComputedStyle(document.body).color;
+  c.strokeStyle = '#8793a755';
+  for (let i = 0; i <= 4; i++) {
+    const speed = i * maxY / 4, horizontal = start + i * (maxX-start)/4;
+    c.beginPath(); c.moveTo(x(start),y(speed)); c.lineTo(x(maxX),y(speed)); c.stroke();
+    c.fillText(Math.round(speed),0,y(speed)+3);
+    c.fillText(Math.round(horizontal),x(horizontal)-9,h-5);
+  }
+  c.save();
+  c.beginPath(); c.rect(x(start),y(maxY),x(maxX)-x(start),y(0)-y(maxY)); c.clip();
+  if (!scatter) {
+    c.fillStyle = '#d99a342c';
+    for (const sample of recent) if (sample.active) c.fillRect(x(sample.time),y(maxY),x(sample.time+1)-x(sample.time)+.5,y(0)-y(maxY));
+  }
+  visible.forEach(({lane,i},series) => {
+    c.strokeStyle = c.fillStyle = lane.color;
+    c.lineWidth = 2;
+    c.beginPath();
+    let started = false;
+    const points = scatter ? curves[series] : recent.map(sample => [sample.time,sample.metrics[i].speed]);
+    for (const [horizontal,vertical] of points) {
+      if (vertical === null) { started = false; continue; }
+      if (started) c.lineTo(x(horizontal),y(vertical));
+      else c.moveTo(x(horizontal),y(vertical));
+      started = true;
+    }
+    c.stroke();
+    if (scatter) {
+      c.globalAlpha = .45;
+      for (const sample of recent) {
+        const m = sample.metrics[i];
+        if (m.count) c.fillRect(x(m.density)-1,y(m.flow)-1,3,3);
+      }
+      c.globalAlpha = 1;
+    }
+  });
+  c.restore();
+}
+let lastMetrics = -Infinity;
+function render() {
+  drawRoad();
+  if (performance.now() - lastMetrics < 150) return;
+  lastMetrics = performance.now();
+  const sample = snapshot(), state = phase();
+  const elapsed = state === 'Inactive' ? '' : ` · ${(time - event.start).toFixed(0)} s since onset`;
+  const label = state === 'Inactive' ? 'Free flow / recovery' : eventNames[event.type];
+  $('status').textContent = `${time.toFixed(0)} s simulated · ${state} · ${label}${elapsed} · ${sample.total.changes} lane changes`;
+  renderMetrics(sample);
+  plot('chart',false);
+  plot('fund',true);
+}
+function applyPreset() {
+  for (const [,id,,,,value] of ranges) setRange(id,value);
+  $('event').value = 'none';
+  $('impact').value = 'manual';
+  $('demand').value = 'independent';
+  $('total').value = 3100;
+  $('auto').checked = true;
+  $('randomPosition').checked = false;
+  $('switch').checked = false;
+  for (const [i,lane] of lanes.entries()) {
+    const f = i / (lanes.length - 1);
+    Object.assign(lane,{edited:false,demand:1900-700*f,speed:65-10*f,limit:15+15*f,weight:1,trucks:0});
+    switch ($('preset').value) {
+      case 'equal': lane.demand = 1500; lane.limit = 25; break;
+      case 'right': lane.limit = 40 - 30*f; break;
+      case 'dense': lane.demand = 2400 - 400*f; lane.limit = 20; break;
+      case 'comparison': lane.demand = 1500; lane.speed = 60; lane.limit = 25; break;
+      case 'saturation': lane.demand = 2400 - 1400*f; lane.limit = 25; break;
+      case 'redistribution': lane.limit = i === lanes.length - 1 ? 10 : 85; break;
+    }
+  }
+  switch ($('preset').value) {
+    case 'dense': setRange('duration',60); break;
+    case 'rubberneck': $('event').value = 'police'; $('impact').value = 'proximity'; break;
+    case 'redistribution': $('event').value = 'disabled'; $('switch').checked = true; break;
+    case 'capacity': $('demand').value = 'fixed'; $('total').value = 4200; break;
+    case 'recovery': $('event').value = 'collision'; $('auto').checked = false; break;
+  }
+  $('proximity').hidden = $('impact').value !== 'proximity';
+  buildLaneControls();
+  lastMetrics = -Infinity;
+  reset();
+  if ($('preset').value === 'recovery') startEvent();
+}
+$('count').onchange = () => { lastMetrics = -Infinity; configureLanes(); };
+$('demand').onchange = buildLaneControls;
+$('impact').onchange = () => { $('proximity').hidden = $('impact').value !== 'proximity'; };
+$('preset').onchange = applyPreset;
+$('play').onclick = () => { paused = !paused; $('play').textContent = paused ? 'Resume' : 'Pause'; };
+$('reset').onclick = () => { lastMetrics = -Infinity; reset(); };
+$('jam').onclick = startEvent;
+$('clear').onclick = clearEvent;
+$('export').onclick = exportCSV;
+configureLanes();
+let previous = performance.now(), lastDraw = 0;
+function frame(now) {
+  if (!paused) {
+    accumulator += Math.min(.15,(now-previous)/1000) * settings.rate;
+    while (accumulator >= DT) { step(); accumulator -= DT; }
+  }
+  previous = now;
+  if (now-lastDraw >= 30) { render(); lastDraw = now; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>
