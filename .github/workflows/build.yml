@@ -1,6 +1,9 @@
 name: Build site
 
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 15 * * 1'
   push:
     branches: [main]
     paths:
@@ -14,113 +17,79 @@ on:
       - 'EDITORIAL-STANDARD.md'
       - 'package.json'
       - 'package-lock.json'
-      - '.github/workflows/build.yml'
+      - '.github/**'
+      - '.node-version'
+  # Run on every PR so required checks never remain pending due to path filters.
   pull_request:
     branches: [main]
-    paths:
-      - 'content/blog/**'
-      - 'content/projects/**'
-      - 'assets/projects/**'
-      - 'build.js'
-      - 'build-projects.js'
-      - 'css/styles.css'
-      - 'review.js'
-      - 'EDITORIAL-STANDARD.md'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/build.yml'
 
+# Pull requests never receive repository write permissions.
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-site-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.GH_TOKEN }}
-          persist-credentials: true
-          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version-file: '.node-version'
+          cache: npm
 
-      - run: npm install
-
+      - run: npm ci
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
       - name: Editorial review check
         run: npm run review
+      # Full builds cover mixed blog/project changes, deletions, and review changes.
+      - run: npm run build
 
-      - name: Detect changed files and build
-        id: build
-        run: |
-          # Determine the before SHA for diffing
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BEFORE="${{ github.event.pull_request.base.sha }}"
-          else
-            BEFORE="${{ github.event.before }}"
-          fi
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Build the latest main after waiting for earlier runs, avoiding stale pushes.
+          ref: main
 
-          # If BEFORE is empty or all zeros (first push), do a full rebuild
-          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            echo "First push or no before SHA — full rebuild"
-            npm run build
-            echo "did_build=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+          cache: npm
 
-          # Get list of changed files
-          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || true)
-
-          echo "Changed files:"
-          echo "$CHANGED"
-
-          # Check if build infrastructure changed → full rebuild
-          if echo "$CHANGED" | grep -qE '^(build\.js|build-projects\.js|package\.json|package-lock\.json)$'; then
-            echo "Build infrastructure changed — full rebuild"
-            npm run build
-            echo "did_build=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Project content, imagery, or styles changed → rebuild project pages.
-          if echo "$CHANGED" | grep -qE '^(content/projects/|assets/projects/|css/styles\.css)'; then
-            echo "Projects content or presentation changed — rebuilding Projects"
-            node build-projects.js
-            echo "did_build=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check if .github/workflows/build.yml changed → full rebuild
-          if echo "$CHANGED" | grep -qE '^\.github/workflows/build\.yml$'; then
-            echo "Workflow changed — full rebuild"
-            npm run build
-            echo "did_build=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Extract changed markdown files under content/blog/
-          CHANGED_MD=$(echo "$CHANGED" | grep '^content/blog/.*\.md$' || true)
-
-          if [ -z "$CHANGED_MD" ]; then
-            echo "No blog content changed — skipping build"
-            echo "did_build=false" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Incremental build: only render changed posts, always update index/RSS
-          echo "Incremental build for changed posts:"
-          echo "$CHANGED_MD"
-          node build.js --only $CHANGED_MD
-          echo "did_build=true" >> $GITHUB_OUTPUT
+      - run: npm ci
+      - run: npm run review
+      - run: npm run build
 
       - name: Commit and push generated files
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.build.outputs.did_build == 'true'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add -A
-          git diff --staged --quiet \
-            || git commit -m "chore: regenerate blog posts [ci skip]"
-          git push
+          git add -A -- blog/ projects/
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: regenerate site pages"
+            # Refuse to overwrite concurrent author commits; rerun builds on latest main.
+            git push origin HEAD:main
+          fi
+
+      # GITHUB_TOKEN pushes do not automatically start branch-based Pages builds.
+      # Request one explicitly, including on reruns where output is already committed.
+      - name: Request GitHub Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
