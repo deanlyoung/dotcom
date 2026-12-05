@@ -14,6 +14,8 @@ on:
       - 'build-projects.js'
       - 'css/styles.css'
       - 'review.js'
+      - 'excerpt.js'
+      - 'tests/**'
       - 'EDITORIAL-STANDARD.md'
       - 'package.json'
       - 'package-lock.json'
@@ -48,6 +50,7 @@ jobs:
       - run: npm ci
       - name: Dependency security audit
         run: npm audit --audit-level=high
+      - run: npm test
       - name: Editorial review check
         run: npm run review
       # Full builds cover mixed blog/project changes, deletions, and review changes.
@@ -73,6 +76,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
       - run: npm run review
       - run: npm run build
 
