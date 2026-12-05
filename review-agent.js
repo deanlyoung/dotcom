@@ -11,7 +11,7 @@ const STANDARD_PATH = path.join(ROOT, 'EDITORIAL-STANDARD.md');
 
 // Ollama configuration
 const OLLAMA_BASE = process.env.OLLAMA_BASE || 'http://localhost:11434';
-const MODEL = 'gemma4:31b-mlx';
+const MODEL = 'qwen4:latest';
 const FETCH_TIMEOUT_MS = 120000; // 120 seconds for large model loading
 
 // Dynamically load editorial criteria from EDITORIAL-STANDARD.md
