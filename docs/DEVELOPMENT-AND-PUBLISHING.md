@@ -46,6 +46,7 @@ See [the reconciliation inventory](WORKING-TREE-RECONCILIATION.md) for known old
 ```sh
 npm ci
 npm audit --audit-level=high
+npm test
 npm run review
 npm run build
 actionlint .github/workflows/build.yml
@@ -73,11 +74,11 @@ a deleted article body or malformed frontmatter must never be disguised as a bui
 1. Every PR targeting `main` runs a read-only `build` job. No personal secret is
    needed, including for fork and Dependabot PRs. Checkout does not persist credentials.
 2. Relevant pushes to `main`, manual dispatches, and a weekly Monday 15:23 UTC
-   schedule run `npm ci`, a high/critical dependency audit, structural review, and
-   a full blog/project build. Scheduled runs validate only; they do not publish.
+   schedule run `npm ci`, a high/critical dependency audit, regression tests, structural
+   review, and a full blog/project build. Scheduled runs validate only; they do not publish.
 3. Successful pushes/manual dispatches on `main` also run `publish` with repository
    contents and Pages write permissions. It checks out the latest `main`, installs
-   the lockfile, reviews, and rebuilds it so an older queued run cannot publish an old tree.
+   the lockfile, audits, tests, reviews, and rebuilds it so an older queued run cannot publish an old tree.
 4. Publication stages only `blog/` and `projects/`, commits generated changes if
    needed, and pushes without force. It never stages arbitrary repository files.
 5. It explicitly requests a branch-based Pages build through `POST /repos/{owner}/{repo}/pages/builds`,
@@ -147,6 +148,7 @@ npm audit --json
 npm update AFFECTED_PACKAGE --package-lock-only --ignore-scripts
 npm ci
 npm audit --audit-level=high
+npm test
 npm run review
 npm run build
 ```
@@ -219,3 +221,18 @@ The live feed matched locally generated RSS (SHA-256
 `6d995c2aaf230d5eaab6cfee5ef1fa20b55e0655ee75b345fc28f9b91d3598d2`).
 For subsequent changes, rerun the publish-and-verify procedure; this record does not
 establish the status of future deployments or advisories.
+
+
+## Excerpts and completed draft cleanup
+
+Use [the editorial process](../EDITORIAL-PROCESS.md) for plain-text preview rules and
+commands. `npm run excerpt` proposes deterministic excerpts; it does not write by
+default, run an LLM, paraphrase articles, or regenerate existing previews in CI.
+`npm test` checks preview cleanup/truncation, body/metadata preservation, explicit-write
+behavior, and Markdown renderer compatibility. CI runs those tests on every PR and
+on the maintained push/scheduled/manual validation paths.
+
+[The reconciliation record](WORKING-TREE-RECONCILIATION.md) records every older local
+change's disposition and its local archive recovery reference. The original checkout
+was updated from production before adapting the excerpt tool. Do not revive the
+archived build script, body deletions, score edits, or old traffic lab.
