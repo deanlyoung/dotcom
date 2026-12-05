@@ -1,5 +1,9 @@
 # Editorial Review-to-Publish Automation Plan
 
+> Historical design document. For the implemented CI, dependency maintenance, and
+> publishing procedure, use [the operational runbook](docs/DEVELOPMENT-AND-PUBLISHING.md).
+> Current editorial policy and numeric score requirements are in `EDITORIAL-STANDARD.md`.
+
 ## Overview
 
 This document describes the plan for automating the editorial review process for deanlyoung.com's blog posts. The system uses a local LLM (ollama with qwen3.6:35b-mlx) to evaluate posts against 7 editorial criteria defined in `EDITORIAL-STANDARD.md`, then automatically writes frontmatter when all criteria pass.
