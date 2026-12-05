@@ -185,3 +185,37 @@ To revert, make a new reviewed revert commit, run all checks, and let the normal
 and Pages procedure republish it. Avoid reverting the parser security patch unless an
 equally safe replacement has been tested. Document any change to deployment settings
 or permissions here when it happens.
+
+
+## Repair verification record (December 4, 2026 Pacific)
+
+- Maintenance PR: https://github.com/deanlyoung/dotcom/pull/1, merged as `4d1e97f`.
+- PR read-only validation passed: https://github.com/deanlyoung/dotcom/actions/runs/47453185074.
+- Main validation and publication passed, including built-in-token push and explicit
+  Pages build request: https://github.com/deanlyoung/dotcom/actions/runs/47453249281.
+- The bot generated commit `2353cde` from existing main source. It refreshed 37 older
+  article HTML files (summary escaping and navigation indentation). It did not import
+  the original checkout's body deletions or change article source text.
+- Local Node 24 checks passed: `npm ci`, `npm audit --audit-level=high` (zero known
+  vulnerabilities), all 43 structural reviews, full blog/project build, `actionlint`,
+  and `git diff --check`. Generated blog/project trees matched pre-patch full-build
+  output byte-for-byte, separating parser compatibility from stale tracked HTML.
+- Bounded direct `gray-matter` checks: ordinary metadata parsed before/after; a
+  100,000-entry `!!omap` parsed in about 4.3 seconds before and 110 ms after; a YAML
+  document repeatedly merging 10,000 empty mappings parsed before but was rejected
+  with `abnormal merge sequence size` after. These are observed local results,
+  not portable performance thresholds or committed benchmark tests.
+- Patched lockfile SHA-256:
+  `a9a053ba77b22449a2663780f1c421c2ebcff4a3f86b2183e4cf597dff42d57c`.
+- Pages deployed generated commit `2353cde` successfully:
+  https://github.com/deanlyoung/dotcom/actions/runs/47453291017.
+- Live byte comparisons passed for RSS, blog index, Lemons, Puntastic, the newest
+  article, Projects index, and Multitac project page.
+- GitHub marked both js-yaml alerts (#1 and #2) fixed after the merge.
+- Dependabot's GitHub Actions updater ran successfully; its older js-yaml update PR
+  duplicated the manual security fix. Never merge a redundant update just to clear it.
+
+The live feed matched locally generated RSS (SHA-256
+`6d995c2aaf230d5eaab6cfee5ef1fa20b55e0655ee75b345fc28f9b91d3598d2`).
+For subsequent changes, rerun the publish-and-verify procedure; this record does not
+establish the status of future deployments or advisories.
