@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ocean wave laboratory</title>
+<style>
+:root{color-scheme:dark;--bg:#0b171c;--panel:#12242b;--line:#2a4148;--ink:#eff6f2;--muted:#a8c1c1;--accent:#82e4cf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:clamp(14px,3vw,44px)}
+h1{font-size:clamp(34px,5.7vw,72px);font-weight:650;letter-spacing:-.065em;line-height:1;margin:0}
+p{color:var(--muted);margin:.65em 0 1.1em}
+button,select,input{font:inherit;accent-color:var(--accent)}
+button,select{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 11px;cursor:pointer;max-width:100%}
+button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,310px);gap:16px;align-items:start}
+.stage,.panel,details{background:var(--panel);border:1px solid var(--line);border-radius:11px}
+.stage{overflow:hidden}
+.toolbar,.readout{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:11px}
+.toolbar label{margin-left:auto}
+canvas{display:block;width:100%;height:clamp(325px,49vw,540px);background:#10292e;touch-action:pan-y}
+.readout{justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums}
+aside{display:grid;gap:8px;min-width:0}
+.panel,.settings,.notes{padding:13px}
+summary{font-weight:650;cursor:pointer}
+.control{display:grid;margin-top:10px;gap:4px}
+.control span{display:flex;justify-content:space-between;gap:7px}
+label .value,small{color:var(--muted);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:0}
+.check{display:flex;align-items:center;gap:6px;margin-top:9px}
+#buoyPanel{margin:0 11px 11px}
+#buoyChart{height:180px;margin-top:8px;border-radius:7px}
+.buoy-controls,.buoy-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px;align-items:center}
+.buoy-controls label{display:flex;gap:6px;align-items:center}
+.buoy-a{color:#82e4cf}.buoy-b{color:#ffce81}
+[hidden]{display:none!important}
+.object{border-top:1px solid var(--line);padding-top:9px;margin-top:12px}
+.object button{margin-top:8px}
+.notes{margin-top:16px}.notes ul{padding-left:20px}a{color:var(--accent)}
+#shareStatus:empty{display:none}
+@media(max-width:850px){.workbench{grid-template-columns:1fr}aside{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:520px){aside{grid-template-columns:1fr}.toolbar label{margin-left:0}.toolbar button,.toolbar select{padding:7px}.readout{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Ocean wave laboratory</h1>
+  <p>Follow wind waves and swell from open water to the surf zone.</p>
+</header>
+<div class="workbench">
+  <section class="stage" aria-label="Wave simulation">
+    <div class="toolbar">
+      <button data-view="beach">From the beach</button>
+      <button data-view="profile">Side profile</button>
+      <button data-view="map">Top down</button>
+      <label>Scenario <select id="preset"></select></label>
+    </div>
+    <canvas id="ocean" aria-label="Ocean wave simulation. Click the top-down view to move the profile transect."></canvas>
+    <div class="readout"><span id="sea"></span><span id="scale"></span></div>
+    <div class="readout" id="runupReadout" hidden></div>
+    <div class="toolbar">
+      <button id="play">Pause</button>
+      <button id="step">Step 1 s</button>
+      <button id="restart">Restart</button>
+      <button id="share">Copy link</button>
+      <small id="shareStatus" role="status"></small>
+    </div>
+    <details class="notes" id="buoyPanel">
+      <summary>Virtual buoys</summary>
+      <div class="buoy-controls">
+        <button data-place="0" aria-pressed="false">Place buoy A</button>
+        <button data-place="1" aria-pressed="false">Place buoy B</button>
+        <button id="buoyReset">Reset buoy positions</button>
+        <small id="buoyStatus" role="status"></small>
+      </div>
+      <canvas id="buoyChart" role="img" aria-label="Water-surface elevation traces for buoys A and B over the last 90 simulated seconds"></canvas>
+      <div class="buoy-legend"><span id="buoyA" class="buoy-a"></span><span id="buoyB" class="buoy-b"></span></div>
+      <p><small>Each trace shows elevation relative to still water. The range is the difference between the highest and lowest modeled elevations in the displayed window, using current settings. Place one buoy seaward of a structure and the other in its lee to compare exposure.</small></p>
+    </details>
+  </section>
+  <aside aria-label="Simulation settings">
+    <div class="panel" id="display"><strong>Display</strong></div>
+    <details class="settings" open><summary>Wind and swell</summary><div id="waves"></div></details>
+    <details class="settings"><summary>Seafloor and water level</summary><div id="bottom"></div></details>
+    <details class="settings" id="runupPanel"><summary>Sneaker-wave runup</summary><div id="runup"></div>
+      <p><small>Watch a long-period surge reach across the beach. The pulse timing and height are experimental inputs.</small></p>
+    </details>
+    <details class="settings"><summary>Currents and dissipation</summary><div id="currents"></div></details>
+    <details class="settings"><summary>Objects and obstructions</summary>
+      <label class="control">Object type <select id="objectType"></select></label>
+      <button id="add" style="margin-top:8px">Add object</button>
+      <div id="objects"></div>
+    </details>
+  </aside>
+</div>
+<details class="notes">
+  <summary>Physics, assumptions, and sources</summary>
+  <ul>
+    <li>Wind speed, duration and fetch feed a simplified wind-sea growth curve. Two independently directed swell trains and an optional passing boat wake add to the local sea. Angular and period spread create wave groups and interference. Angles are measured from straight toward shore, positive toward the right in the map.</li>
+    <li>Finite-depth gravity-wave dispersion sets wavelength and group speed. The model accumulates cross-shore phase along each transect, approximates refraction over varying depth, and adjusts amplitude for group velocity, bottom friction and a depth-limited surf zone. Water level combines tide and surge offsets. Currents are prescribed and affect phase propagation and steepness. Profile height is exaggerated.</li>
+    <li>Reefs, bars, rocks, and channels change local depth. Vegetation attenuates waves. Islands, breakwaters, groynes, and piers use configurable transmission and reflection, with a simplified shadow that fills in behind edges. Positions are measured as fractions of the view at placement time and stored as distances in meters.</li>
+    <li>Shared links restore the view and experiment settings and start the simulation at zero seconds.</li>
+    <li>The sneaker-wave experiment adds a prescribed long-period pulse that grows toward shore and wets higher parts of the beach. Research on Pacific Northwest events points to unusually long-period swell and infragravity motion. The pulse illustrates extreme runup and is independent of the wind-wave model. Its height, recurrence, and inland reach are synthetic.</li>
+    <li>Foam and wake rendering are illustrative. The model omits wave-driven circulation, general swash and overtopping, sediment movement, nonlinear spectral transfers, ice and mud rheology, capillary waves, tides as propagating waves, and tsunami generation and inundation. At wide zoom, finer waves fade when the display cannot resolve their wavelength. This is an educational model.</li>
+  </ul>
+  <p><a href="https://www.noaa.gov/jetstream/ocean/waves">NOAA: Wind waves and swell</a> · <a href="https://www.txdot.gov/manuals/des/hyd/chapter-15--coastal-hydraulic-design/section-4--waves---currents/waves.html">TxDOT: Coastal wave generation and transformation</a> · <a href="https://www.fema.gov/sites/default/files/2020-02/Determination_Of_Wave_Characteristics_Guidance_Feb_2019.pdf">FEMA: Wave characteristics</a> · <a href="https://swanmodel.sourceforge.io/online_doc/swanuse/node13.html">SWAN: Physical processes</a> · <a href="https://www.noaa.gov/explainers/science-behind-tsunamis">NOAA: Tsunami science</a> · <a href="https://repository.library.noaa.gov/view/noaa/63741">Li et al.: Observations of extreme wave runup</a> · <a href="https://www.weather.gov/safety/sneaker-waves">National Weather Service: Sneaker waves</a></p>
+</details>
+</main>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const mix = (a, b, f) => a + (b - a) * f;
+const gravity = 9.81;
+const visibleSwashDepth = 0.025;
+const tau = 2 * Math.PI;
+const radians = Math.PI / 180;
+const defaults = {
+  view:'beach', units:'km', range:0.75, speed:1, transect:50, depths:false,
+  wind:8, duration:4, fetch:35, windAngle:12, swell:1.4, period:11, angle:-18,
+  swell2:0, period2:8, angle2:35, spread:18, wake:false, boatSpeed:9,
+  slope:2.4, shelf:120, tide:0, surge:0, shore:'straight',
+  crossCurrent:0, alongCurrent:0, friction:0.25, whitecaps:0.5, breaker:0.78,
+  sneaker:false, pulseHeight:1.4, pulseInterval:120, pulseWidth:16
+};
+const views = ['beach', 'profile', 'map'];
+const groups = {
+  display:[
+    ['units','Distance units',['km','mi']], ['range','Visible offshore distance',0.15,15,0.01,'km'],
+    ['speed','Playback rate',0.25,8,0.25,'×'], ['transect','Profile transect',0,100,1,'%'],
+    ['depths','Show depth contours (top down)']
+  ],
+  waves:[
+    ['wind','Wind speed at 10 m',0,35,0.5,'m/s'], ['duration','Wind duration',0,48,0.5,'h'],
+    ['fetch','Wind fetch',0,1000,1,'km'], ['windAngle','Wind-wave direction',-80,80,1,'°'],
+    ['swell','Primary swell height',0,10,0.1,'m'], ['period','Primary swell period',3,25,0.5,'s'],
+    ['angle','Primary swell direction',-80,80,1,'°'], ['swell2','Secondary swell height',0,10,0.1,'m'],
+    ['period2','Secondary swell period',3,25,0.5,'s'], ['angle2','Secondary swell direction',-80,80,1,'°'],
+    ['spread','Directional spread',0,50,1,'°'], ['wake','Passing boat wake'], ['boatSpeed','Boat speed',3,18,0.5,'m/s']
+  ],
+  bottom:[
+    ['shore','Shoreline shape',['straight','bay','headland']],
+    ['slope','Seafloor slope',0.2,15,0.1,'%'], ['shelf','Maximum depth',5,500,1,'m'],
+    ['tide','Tide level',-4,4,0.1,'m'], ['surge','Surge level',0,5,0.1,'m']
+  ],
+  runup:[
+    ['sneaker','Enable long-period pulse'], ['pulseHeight','Pulse height at shoreline',0.1,3,0.1,'m'],
+    ['pulseInterval','Time between pulses',60,300,5,'s'], ['pulseWidth','Pulse duration (half maximum)',5,25,1,'s']
+  ],
+  currents:[
+    ['crossCurrent','Current toward shore',-3,3,0.1,'m/s'],
+    ['alongCurrent','Current to the right',-3,3,0.1,'m/s'],
+    ['friction','Bottom-friction strength',0,2,0.05,''],
+    ['whitecaps','Whitecapping strength',0,2,0.05,''],
+    ['breaker','Breaking height / depth',0.45,0.95,0.01,'']
+  ]
+};
+const types = {
+  reef:['Reef',150,90,0.75,0.08], bar:['Sandbar',220,65,0.55,0.03],
+  rock:['Submerged rock',55,55,0.9,0.12], channel:['Channel',90,550,0.8,0],
+  kelp:['Kelp bed',180,120,0.65,0], island:['Island',130,150,0,0.22],
+  breakwater:['Breakwater',225,25,0.08,0.58], groyne:['Groyne',28,180,0.05,0.62],
+  pier:['Pier',24,155,0.78,0.12]
+};
+const solid = type => ['island','breakwater','groyne','pier'].includes(type);
+const makeObject = (type, x, y) => {
+  const [, width, length, effect, reflection] = types[type];
+  return {type, x, y, width, length, effect, reflection};
+};
+const presets = {
+  'Open coast':{},
+  'Crossing swells':{swell:2, period:14, angle:-31, swell2:1.5, period2:9, angle2:38, wind:4},
+  'Reef and channel':{view:'map', slope:3.8, swell:2.2, period:13,
+    objects:[makeObject('reef',-80,185),makeObject('reef',105,200),makeObject('channel',14,150)]},
+  'Harbor entrance':{view:'map', shore:'bay', swell:1.8, angle:-12, range:0.85,
+    objects:[makeObject('breakwater',-142,255),makeObject('breakwater',140,232),makeObject('pier',70,94)]},
+  'Sneaker-wave runup':{view:'profile',wind:5,swell:2.4,period:19,angle:-8,slope:1.8,range:0.4,speed:4,sneaker:true},
+  'Storm coast':{wind:25, fetch:450, duration:18, swell:4, period:15, surge:1.2, range:1.5, slope:1.4},
+  'Opposing current':{view:'profile',wind:14, swell:1.3, period:7, crossCurrent:-2.3, range:0.55},
+  'Boat on calm water':{view:'map',wake:true,wind:0,swell:0,range:0.65}
+};
+let settings = {...defaults};
+let objects = [];
+const buoyColors = ['#82e4cf','#ffce81'];
+let buoys = defaultBuoys();
+let buoyPlacement = null;
+let chartKey = '';
+let time = 0;
+let running = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let dirty = true;
+let field;
+let shareTimer;
+let previousFrame;
+const canvas = $('ocean');
+const ctx = canvas.getContext('2d');
+const raster = document.createElement('canvas');
+const rasterContext = raster.getContext('2d');
+const nx = 248;
+const ny = 208;
+raster.width = nx;
+raster.height = ny;
+const image = rasterContext.createImageData(nx, ny);
+
+function restore() {
+  const raw = new URLSearchParams(location.search).get('config');
+  if (!raw || raw.length > 10000) return;
+  try {
+    const data = JSON.parse(raw);
+    if (!data || data.version !== 1 || !data.settings) return;
+    if (views.includes(data.settings.view)) settings.view = data.settings.view;
+    for (const [key,, min, max] of Object.values(groups).flat()) {
+      const value = data.settings[key];
+      if (Array.isArray(min) && min.includes(value)) settings[key] = value;
+      if (min === undefined && typeof value === 'boolean') settings[key] = value;
+      if (typeof min === 'number' && Number.isFinite(value)) settings[key] = clamp(value,min,max);
+    }
+    buoys = defaultBuoys();
+    if (Array.isArray(data.buoys) && data.buoys.length === 2 &&
+      data.buoys.every(buoy => buoy && Number.isFinite(buoy.x) && Number.isFinite(buoy.y))) {
+      buoys = data.buoys.map(({x,y}) => ({x:clamp(x,-9000,9000),y:clamp(y,-500,15000)}));
+    }
+    if (Array.isArray(data.objects)) {
+      objects = data.objects.slice(0,12).filter(item => item && Object.hasOwn(types,item.type)).map(item => {
+        const object = makeObject(item.type,0,250);
+        for (const [key,min,max] of objectBounds) {
+          if (Number.isFinite(item[key])) object[key] = clamp(item[key],min,max);
+        }
+        return object;
+      });
+    }
+  } catch {
+    // A malformed link falls back to the default scenario.
+  }
+}
+const objectBounds = [
+  ['x',-9000,9000,'Alongshore position','m'], ['y',0,15000,'Distance offshore','m'],
+  ['width',10,4000,'Width alongshore','m'], ['length',10,4000,'Length offshore','m'],
+  ['effect',0,1,'Strength',''], ['reflection',0,0.95,'Reflection','']
+];
+const offshore = () => settings.range * 1000;
+const halfWidth = () => offshore() * 0.58;
+const distance = meters => settings.units === 'mi' ? meters / 1609.344 : meters / 1000;
+const distanceLabel = meters => `${distance(meters).toFixed(2)} ${settings.units}`;
+
+function refreshURL() {
+  const url = new URL(location.href);
+  url.searchParams.set('config', JSON.stringify({version:1, settings, objects, buoys}));
+  history.replaceState(null,'',url);
+  return url.href;
+}
+
+function update(changesField = true) {
+  chartKey = '';
+  if (changesField) dirty = true;
+  needsDraw = true;
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(refreshURL,180);
+}
+
+function addOption(select, value, label = value) {
+  select.add(new Option(label,value));
+}
+
+function buildControls() {
+  for (const [group, definitions] of Object.entries(groups)) {
+    $(group).querySelectorAll('label').forEach(label => label.remove());
+    for (const [key, name, min, max, step, suffix] of definitions) {
+      const label = document.createElement('label');
+      label.className = min === undefined ? 'check' : 'control';
+      const value = settings[key];
+      if (Array.isArray(min)) {
+        const select = document.createElement('select');
+        min.forEach(option => addOption(select, option));
+        select.value = value;
+        select.onchange = () => {
+          settings[key] = select.value;
+          changeSetting(key);
+          if (key === 'units') buildControls();
+        };
+        label.append(name, select);
+      } else if (min === undefined) {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = value;
+        input.onchange = () => {settings[key] = input.checked; changeSetting(key);};
+        label.append(input, name);
+      } else {
+        const imperial = key === 'range' && settings.units === 'mi';
+        const factor = imperial ? 1 / 1.609344 : 1;
+        addSlider(label, name, value * factor, min * factor, max * factor,
+          imperial ? 'any' : step, imperial ? 'mi' : suffix, next => {
+            settings[key] = clamp(next / factor,min,max);
+            changeSetting(key);
+          });
+      }
+      $(group).append(label);
+    }
+  }
+}
+
+function addSlider(label, name, value, min, max, step, unit, onInput) {
+  const caption = document.createElement('span');
+  const output = document.createElement('span');
+  output.className = 'value';
+  output.setAttribute('aria-hidden','true');
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.setAttribute('aria-label',unit ? name + ' (' + unit + ')' : name);
+  Object.assign(input,{min,max,step,value});
+  const showValue = () => {
+    output.textContent = `${Number(Number(input.value).toFixed(2))}${unit ? ' ' + unit : ''}`;
+  };
+  input.oninput = () => {showValue(); onInput(Number(input.value));};
+  showValue();
+  caption.append(name,output);
+  label.append(caption,input);
+}
+
+function changeSetting(key) {
+  if (!['view','units','speed','transect','depths'].includes(key)) $('preset').value = '';
+  update(!['view','units','speed','transect','depths','wake','boatSpeed','sneaker','pulseHeight','pulseInterval','pulseWidth'].includes(key));
+}
+
+function buildObjects() {
+  $('objects').replaceChildren();
+  $('add').disabled = objects.length >= 12;
+  for (const [index, object] of objects.entries()) {
+    const details = document.createElement('details');
+    details.className = 'object';
+    const title = document.createElement('summary');
+    title.textContent = `${types[object.type][0]} ${index + 1}`;
+    details.append(title);
+    for (const [key,min,max,name,unit] of objectBounds) {
+      if (key === 'reflection' && !solid(object.type)) continue;
+      const label = document.createElement('label');
+      label.className = 'control';
+      const effectLabel = solid(object.type) ? 'Amplitude transmission' : object.type === 'kelp' ? 'Attenuation' : 'Depth change strength';
+      addSlider(label,key === 'effect' ? effectLabel : name,object[key],min,max,
+        unit === 'm' ? 1 : 0.01,unit,value => {
+          object[key] = value;
+          $('preset').value = '';
+          update();
+        });
+      details.append(label);
+    }
+    const remove = document.createElement('button');
+    remove.textContent = 'Remove';
+    remove.onclick = () => {
+      objects.splice(index,1);
+      $('preset').value = '';
+      buildObjects();
+      update();
+    };
+    details.append(remove);
+    $('objects').append(details);
+  }
+}
+
+function depthAt(x,y) {
+  const bend = {straight:0,bay:1,headland:-1}[settings.shore];
+  const shoreline = bend * 65 * Math.exp(-((x / 165) ** 2));
+  let depth = Math.min(settings.shelf,(y - shoreline) * settings.slope / 100);
+  for (const object of objects) {
+    const shape = Math.exp(-2 * (((x - object.x) / (object.width / 2)) ** 2 +
+      ((y - object.y) / (object.length / 2)) ** 2));
+    if (['reef','bar','rock'].includes(object.type)) depth *= 1 - object.effect * shape;
+    if (object.type === 'channel') depth += 12 * object.effect * shape;
+  }
+  return depth + settings.tide + settings.surge;
+}
+
+function waveComponents() {
+  const wind = settings.wind;
+  const effectiveFetch = Math.min(settings.fetch * 1000,0.55 * wind * settings.duration * 3600);
+  const dimensionlessFetch = gravity * effectiveFetch / Math.max(1, wind ** 2);
+  const windHeight = 0.283 * wind ** 2 / gravity * Math.tanh(0.0125 * dimensionlessFetch ** 0.42);
+  const windPeriod = Math.max(1.1,7.54 * wind / gravity * Math.tanh(0.077 * dimensionlessFetch ** 0.25));
+  const trains = [[settings.swell,settings.period,settings.angle],
+    [settings.swell2,settings.period2,settings.angle2],[windHeight,windPeriod,settings.windAngle]];
+  const bands = [[1,0,0.82],[0.87,-0.78,0.39],[1.15,0.67,0.39],[0.78,0.34,0.19]];
+  const waves = trains.flatMap(([height,period,angle],train) => height < 0.005 ? [] :
+    bands.map(([ratio,offset,weight],band) => {
+      const omega = tau / (period * ratio);
+      const theta = clamp(angle + offset * settings.spread,-83,83) * radians;
+      const k = omega ** 2 / gravity;
+      return {omega, theta, kAlong:k * Math.sin(theta), height, amplitude:height * weight / (2 * Math.SQRT2),
+        phase:train * 2.65 + band * 1.73};
+    }));
+  return {waves, height:Math.hypot(settings.swell, settings.swell2, windHeight), windHeight, windPeriod};
+}
+
+function dispersion(omega, depth) {
+  const deep = omega ** 2 / gravity;
+  let k = Math.max(deep,omega / Math.sqrt(gravity * depth));
+  for (let iteration = 0; iteration < 4; iteration++) {
+    const tanh = Math.tanh(k * depth);
+    k -= (k * tanh - deep) / (tanh + k * depth * (1 - tanh ** 2));
+  }
+  const kh = k * depth;
+  const group = 0.5 * omega / k * (1 + (kh > 18 ? 0 : 2 * kh / Math.sinh(2 * kh)));
+  return {k,group};
+}
+
+function obstacleEffect(x,y,wave,wavelength,normalK,phase) {
+  let transmission = 1;
+  let reflectedCos = 0;
+  let reflectedSin = 0;
+  for (const object of objects) {
+    const gap = object.y - object.length / 2 - y;
+    const lateral = x - object.x - (object.y - y) * Math.tan(wave.theta);
+    const width = object.width / 2;
+    if (object.type === 'kelp') {
+      const coverage = Math.exp(-2 * (lateral / width) ** 2);
+      const path = clamp((object.y + object.length / 2 - y) / object.length,0,1);
+      transmission *= Math.exp(-object.effect * coverage * path);
+    }
+    if (!solid(object.type)) continue;
+    if (gap >= 0) {
+      const spread = Math.sqrt(wavelength * (gap + 1)) * 0.65;
+      const overlap = clamp((width - Math.abs(lateral) + spread) / (2 * spread),0,1);
+      transmission *= 1 - (1 - object.effect) * overlap * width / (width + spread);
+    }
+    const separation = y - (object.y + object.length / 2);
+    if (separation >= 0) {
+      const reflectedOffset = x - object.x - (y - object.y) * Math.tan(wave.theta);
+      const amplitude = object.reflection * Math.exp(-separation / (2.8 * wavelength) -
+        (reflectedOffset / (width + 0.35 * separation + 1)) ** 4);
+      const reflectedPhase = phase + 2 * normalK * separation;
+      reflectedCos += amplitude * Math.cos(reflectedPhase);
+      reflectedSin += amplitude * Math.sin(reflectedPhase);
+    }
+  }
+  const normalization = Math.max(1,Math.hypot(reflectedCos,reflectedSin) / 0.95);
+  return {transmission, reflectedCos:reflectedCos / normalization, reflectedSin:reflectedSin / normalization};
+}
+
+function buildField() {
+  const sea = waveComponents();
+  const length = offshore();
+  const width = 2 * halfWidth();
+  // Extend landward so a rising water level can move the visible shoreline.
+  const land = Math.max(90,Math.min(400,Math.max(0,settings.tide + settings.surge) * 100 / settings.slope + 65));
+  const dy = (length + land) / (ny - 1);
+  const dx = width / (nx - 1);
+  const count = nx * ny;
+  const depth = new Float32Array(count);
+  const obstruction = new Uint8Array(count);
+  const breaking = new Float32Array(count);
+  for (let row = 0; row < ny; row++) {
+    const y = length - row * dy;
+    for (let col = 0; col < nx; col++) {
+      const x = col * dx - width / 2;
+      const index = row * nx + col;
+      depth[index] = depthAt(x,y);
+      obstruction[index] = objects.some(object => solid(object.type) &&
+        (object.type === 'island' ? ((x - object.x) / (object.width / 2)) ** 2 +
+          ((y - object.y) / (object.length / 2)) ** 2 <= 1 :
+          Math.abs(x - object.x) <= Math.max(dx / 2,object.width / 2) &&
+          Math.abs(y - object.y) <= Math.max(dy / 2,object.length / 2)));
+    }
+  }
+  for (const wave of sea.waves) {
+    wave.cos = new Float32Array(count);
+    wave.sin = new Float32Array(count);
+    for (let col = 0; col < nx; col++) {
+      const x = col * dx - width / 2;
+      let phase = wave.phase + wave.kAlong * x - length * wave.omega ** 2 / gravity * Math.cos(wave.theta);
+      let lastK;
+      let attenuation = 1;
+      for (let row = 0; row < ny; row++) {
+        const index = row * nx + col;
+        const water = depth[index];
+        const y = length - row * dy;
+        const {k,group} = dispersion(wave.omega,Math.max(0.12,water));
+        const angle = Math.asin(clamp(wave.kAlong / k,-0.99,0.99));
+        const current = settings.crossCurrent * Math.cos(angle) + settings.alongCurrent * Math.sin(angle);
+        const speed = wave.omega / k;
+        const adjustedK = k * speed / Math.max(0.45 * speed,speed + current);
+        const normalK = adjustedK * Math.cos(angle);
+        phase += row ? (lastK + normalK) * dy / 2 : 0;
+        lastK = normalK;
+        if (water <= 0) continue;
+
+        const wavelength = tau / adjustedK;
+        const movement = Math.max(group * 0.25,group + current);
+        const shoaling = Math.sqrt((gravity / (2 * wave.omega)) / movement);
+        const friction = settings.friction * Math.exp(-1.7 * k * water) * adjustedK * 0.022;
+        const steepness = wave.height * shoaling / wavelength;
+        const whitecap = settings.whitecaps * Math.max(0,steepness - 0.045) * adjustedK * 0.25;
+        const limit = settings.breaker * water;
+        if (row) attenuation *= Math.exp(-dy * (friction + whitecap));
+        const obstacle = obstacleEffect(x,y,wave,wavelength,normalK,phase);
+        const freeHeight = wave.height * shoaling * attenuation;
+        const localHeight = freeHeight * obstacle.transmission;
+        const limitFactor = Math.min(1,limit / Math.max(0.001,localHeight));
+        breaking[index] = Math.max(breaking[index],clamp((localHeight - limit) / Math.max(0.25,limit),0,1));
+        if (row) attenuation *= Math.exp(-Math.max(0,1 - limitFactor) * dy / Math.max(7,wavelength));
+        const sampling = Math.max(normalK * dy,Math.abs(wave.kAlong) * dx);
+        const resolved = 1 - clamp((sampling - 1.5) / 1.5,0,1);
+        const amplitude = wave.amplitude * shoaling * attenuation * limitFactor * resolved;
+        wave.cos[index] = amplitude * (Math.cos(phase) * obstacle.transmission + obstacle.reflectedCos);
+        wave.sin[index] = amplitude * (Math.sin(phase) * obstacle.transmission + obstacle.reflectedSin);
+      }
+    }
+  }
+  field = {...sea, depth, obstruction, breaking, length, land, dx, dy, width};
+  dirty = false;
+}
+
+function boatPosition(at = time) {
+  return (at * settings.boatSpeed % (field.width * 1.7)) - field.width * 0.85;
+}
+
+function defaultBuoys(range = settings.range) {
+  return [{x:0,y:range * 720},{x:0,y:range * 180}];
+}
+
+function wakeElevation(trail,lateral,wavelength) {
+  if (trail <= 0) return 0;
+  const arm = lateral - trail * 0.35;
+  const envelope = Math.exp(-Math.abs(arm) / Math.max(4,trail * 0.11) - trail / 250);
+  return 0.36 * envelope * Math.cos(tau * (trail + lateral * 0.6) / wavelength);
+}
+
+function pulseElevation(y,at) {
+  if (!settings.sneaker) return 0;
+  const interval = settings.pulseInterval;
+  // A prescribed shoreward-moving pulse, timed to peak at y = 0.
+  const phase = at + Math.max(0,y) / 8 - 25;
+  const centered = ((phase + interval / 2) % interval + interval) % interval - interval / 2;
+  const halfWidth = settings.pulseWidth / 2;
+  return settings.pulseHeight * Math.exp(-Math.LN2 * (centered / halfWidth) ** 2 -
+    Math.max(0,y) / 170);
+}
+
+function sampleSurface() {
+  const surface = new Float32Array(nx * ny);
+  for (const wave of field.waves) {
+    const cos = Math.cos(wave.omega * time);
+    const sin = Math.sin(wave.omega * time);
+    for (let index = 0; index < surface.length; index++) {
+      surface[index] += wave.cos[index] * cos + wave.sin[index] * sin;
+    }
+  }
+  if (settings.wake) {
+    const boatX = boatPosition();
+    const wavelength = tau * settings.boatSpeed ** 2 / gravity;
+    for (let row = 0; row < ny; row++) {
+      const lateral = Math.abs(field.length - row * field.dy - field.length * 0.62);
+      for (let col = 0; col < nx; col++) {
+        const trail = boatX - (col * field.dx - field.width / 2);
+        const index = row * nx + col;
+        if (field.depth[index] > 0) surface[index] += wakeElevation(trail,lateral,wavelength);
+      }
+    }
+  }
+  if (settings.sneaker) {
+    for (let row = 0; row < ny; row++) {
+      const elevation = pulseElevation(field.length - row * field.dy,time);
+      for (let col = 0; col < nx; col++) surface[row * nx + col] += elevation;
+    }
+  }
+  return surface;
+}
+
+function paintRaster(surface) {
+  const pixels = image.data;
+  for (let index = 0; index < surface.length; index++) {
+    const depth = field.depth[index];
+    const offset = index * 4;
+    const row = Math.floor(index / nx);
+    const col = index % nx;
+    const texture = ((col * 37 + row * 17) % 23) / 23;
+    let red, green, blue;
+    if (field.obstruction[index]) {
+      [red,green,blue] = [120 + texture * 30,119 + texture * 25,107 + texture * 22];
+    } else if (depth <= 0 && depth + surface[index] > visibleSwashDepth) {
+      const foam = 1 - clamp((depth + surface[index]) / 0.35,0,1);
+      [red,green,blue] = [mix(75,222,foam),mix(159,245,foam),mix(151,236,foam)];
+    } else if (depth <= 0) {
+      const wet = clamp(-depth / 1.8,0,1);
+      [red,green,blue] = [mix(152,220,wet),mix(133,187,wet),mix(95,138,wet)];
+    } else {
+      const shallow = Math.exp(-depth / 14);
+      const slope = (surface[index] - surface[Math.max(0,index - nx)]) / field.dy;
+      const crest = clamp(surface[index] / Math.max(0.24,field.height * 0.3),-1,1);
+      const light = crest * 16 + clamp(slope * 540,-27,27);
+      const surf = field.breaking[index] * clamp(crest * 1.2 + texture * 0.38 - 0.24,0,1);
+      const cap = clamp((crest - 0.75) * settings.whitecaps * 0.38,0,0.25);
+      const contour = settings.view === 'map' && settings.depths && depth >= 1 &&
+        Math.floor(depth / 5) !== Math.floor(field.depth[Math.max(0,index - nx)] / 5);
+      const foam = Math.max(surf,cap,contour ? 0.4 : 0);
+      red = mix(9 + 35 * shallow + light,225,foam);
+      green = mix(52 + 95 * shallow + light,248,foam);
+      blue = mix(82 + 73 * shallow + light,240,foam);
+    }
+    pixels[offset] = red + texture * 4;
+    pixels[offset + 1] = green + texture * 4;
+    pixels[offset + 2] = blue + texture * 4;
+    pixels[offset + 3] = 255;
+  }
+  rasterContext.putImageData(image,0,0);
+}
+
+function label(text,x,y,align = 'left') {
+  ctx.font = '600 12px system-ui';
+  ctx.textAlign = align;
+  ctx.fillStyle = '#f2fbf7';
+  ctx.shadowColor = '#07151b';
+  ctx.shadowBlur = 5;
+  ctx.fillText(text,x,y);
+  ctx.shadowBlur = 0;
+}
+
+function drawMap(width,height) {
+  ctx.drawImage(raster,0,0,width,height);
+  const transectX = width * settings.transect / 100;
+  ctx.strokeStyle = '#f3ffda';
+  ctx.setLineDash([5,5]);
+  ctx.beginPath();
+  ctx.moveTo(transectX,0);
+  ctx.lineTo(transectX,height);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  label(settings.depths ? 'Offshore · 5 m depth contours' : 'Offshore',14,22);
+  label(buoyPlacement === null ? 'Click to move profile' : 'Click water to place buoy ' + ['A','B'][buoyPlacement],14,height - 14);
+  if ($('buoyPanel').open || buoyPlacement !== null) {
+    buoys.forEach((buoy,index) => {
+      const x = width * (buoy.x / field.width + 0.5);
+      const y = height * (field.length - buoy.y) / (field.length + field.land);
+      ctx.fillStyle = buoyColors[index];
+      ctx.beginPath();
+      ctx.arc(x,y,5,0,tau);
+      ctx.fill();
+      label(['A','B'][index],x + 8,y + 4);
+    });
+  }
+  if (settings.wake) {
+    const x = width * (boatPosition() / field.width + 0.5);
+    const y = height * field.length * 0.38 / (field.length + field.land);
+    ctx.fillStyle = '#fff2cf';
+    ctx.fillRect(x - 4,y - 2,8,4);
+  }
+}
+
+function drawBeach(width,height) {
+  const horizon = height * 0.24;
+  const sky = ctx.createLinearGradient(0,0,0,horizon);
+  sky.addColorStop(0,'#244957');
+  sky.addColorStop(1,'#a7c4bb');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,width,horizon + 1);
+  // Project the same map onto a flat plane from an eye point behind the beach.
+  for (let screenY = Math.floor(horizon); screenY < height; screenY++) {
+    const fraction = (screenY - horizon) / (height - horizon);
+    const camera = 0.32;
+    const near = clamp((1 + camera) * fraction / (camera + fraction),0,1);
+    const offshoreFraction = 1 - near;
+    const row = Math.floor(near * (ny - 1));
+    const sampleWidth = nx * mix(1,0.38,fraction ** 0.75);
+    const shift = (nx - sampleWidth) * settings.transect / 100;
+    ctx.drawImage(raster,shift,row,sampleWidth,1,0,screenY,width,1);
+    if (settings.wake) {
+      const boatRow = field.length * 0.38 / (field.length + field.land);
+      if (Math.abs(offshoreFraction - (1 - boatRow)) < 0.006) {
+        const x = (nx * (boatPosition() / field.width + 0.5) - shift) / sampleWidth * width;
+        ctx.fillStyle = '#fff2cf';
+        ctx.fillRect(x - 4,screenY,8,1);
+      }
+    }
+  }
+  label(distanceLabel(field.length) + ' offshore',width - 14,horizon + 19,'right');
+}
+
+function drawProfile(surface,width,height) {
+  const level = height * 0.35;
+  const col = Math.round(settings.transect * (nx - 1) / 100);
+  const verticalScale = height * 0.57 / Math.max(9,Math.min(55,field.length * settings.slope / 100));
+  const waterY = row => level - surface[row * nx + col] * verticalScale;
+  const x = row => width * (1 - row / (ny - 1));
+  const floor = row => level + field.depth[row * nx + col] * verticalScale;
+  ctx.fillStyle = '#18343e';
+  ctx.fillRect(0,0,width,height);
+  const water = ctx.createLinearGradient(0,level - 40,0,height);
+  water.addColorStop(0,'#207d8c');
+  water.addColorStop(1,'#0b2a41');
+  ctx.fillStyle = water;
+  ctx.beginPath();
+  ctx.moveTo(width,height);
+  for (let row = 0; row < ny; row++) ctx.lineTo(x(row),Math.min(floor(row),waterY(row)));
+  ctx.lineTo(0,height);
+  ctx.fill();
+  ctx.fillStyle = '#a8875d';
+  ctx.beginPath();
+  ctx.moveTo(width,height);
+  for (let row = 0; row < ny; row++) ctx.lineTo(x(row),floor(row));
+  ctx.lineTo(0,height);
+  ctx.fill();
+  ctx.strokeStyle = '#9ef2df';
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  for (let row = 0; row < ny; row++) {
+    const index = row * nx + col;
+    if (field.depth[index] + surface[index] <= 0) continue;
+    if (row === 0 || field.depth[index - nx] + surface[index - nx] <= 0) ctx.moveTo(x(row),waterY(row));
+    else ctx.lineTo(x(row),Math.min(floor(row),waterY(row)));
+  }
+  ctx.stroke();
+  for (let row = 0; row < ny; row++) {
+    const index = row * nx + col;
+    if (field.obstruction[index] && field.depth[index] > 0) {
+      ctx.fillStyle = '#888779';
+      ctx.fillRect(x(row),level - 4,width / (ny - 1) + 1,Math.max(4,floor(row) - level + 4));
+    }
+  }
+  ctx.strokeStyle = '#b1d6cf';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(width - 19,level);
+  ctx.lineTo(width - 19,level + 5 * verticalScale);
+  ctx.stroke();
+  label('5 m',width - 26,level + 5 * verticalScale,'right');
+  label('Beach',14,23);
+  label(distanceLabel(field.length) + ' offshore',width - 14,23,'right');
+  label('Vertical scale exaggerated',14,height - 14);
+}
+
+function drawRunupReadout(surface) {
+  const column = Math.round(settings.transect * (nx - 1) / 100);
+  let shore = null;
+  let reach = 0;
+  for (let row = 0; row < ny; row++) {
+    const index = row * nx + column;
+    if (field.depth[index] > 0 || field.obstruction[index]) continue;
+    shore ??= row;
+    if (field.depth[index] + surface[index] > visibleSwashDepth) reach = (row - shore + 1) * field.dy;
+  }
+  const displayReach = settings.units === 'mi' ? `${Math.round(reach / 0.3048)} ft` : `${Math.round(reach)} m`;
+  $('runupReadout').textContent = `Illustrative runup at profile transect · ${displayReach} beyond still-water shore`;
+}
+
+function buoyCell({x,y}) {
+  const col = Math.round((x + field.width / 2) / field.dx);
+  const row = Math.round((field.length - y) / field.dy);
+  if (Math.abs(x) > field.width / 2 || y > field.length || y < -field.land) return null;
+  const index = row * nx + col;
+  return field.depth[index] > 0 && !field.obstruction[index] ? {index,x,y} : null;
+}
+
+function buoyElevation({index,x,y},at) {
+  let value = pulseElevation(y,at);
+  for (const wave of field.waves) {
+    const phase = wave.omega * at;
+    value += wave.cos[index] * Math.cos(phase) + wave.sin[index] * Math.sin(phase);
+  }
+  if (settings.wake) {
+    value += wakeElevation(boatPosition(at) - x,Math.abs(y - field.length * 0.62),
+      tau * settings.boatSpeed ** 2 / gravity);
+  }
+  return value;
+}
+
+function drawBuoyChart() {
+  const chart = $('buoyChart');
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  if (!width || !height) return;
+  const end = Math.floor(time * 4) / 4;
+  const ratio = Math.min(2,devicePixelRatio || 1);
+  const key = [end,width,height,ratio].join(':');
+  if (chartKey === key) return;
+  chartKey = key;
+  const start = Math.max(0,end - 90);
+  const count = Math.round((end - start) * 4) + 1;
+  const histories = buoys.map(buoy => {
+    const cell = buoyCell(buoy);
+    return cell ? Array.from({length:count},(_,index) => buoyElevation(cell,start + index / 4)) : [];
+  });
+  const bound = Math.max(0.5,Math.ceil(Math.max(0,...histories.flat().map(Math.abs)) * 2) / 2);
+  const plot = chart.getContext('2d');
+  chart.width = Math.round(width * ratio);
+  chart.height = Math.round(height * ratio);
+  plot.setTransform(ratio,0,0,ratio,0,0);
+  const left = 59;
+  const right = width - 13;
+  const top = 15;
+  const bottom = height - 26;
+  const center = (top + bottom) / 2;
+  plot.fillStyle = '#10292e';
+  plot.fillRect(0,0,width,height);
+  plot.font = '12px system-ui';
+  plot.textAlign = 'right';
+  for (const [value,y] of [[bound,top],[0,center],[-bound,bottom]]) {
+    plot.strokeStyle = '#39545b';
+    plot.beginPath();
+    plot.moveTo(left,y);
+    plot.lineTo(right,y);
+    plot.stroke();
+    plot.fillStyle = '#bfd6d6';
+    plot.fillText(`${value.toFixed(1)} m`,left - 6,y + 4);
+  }
+  plot.textAlign = 'left';
+  plot.fillText(`${start.toFixed(1)} s`,left,height - 7);
+  plot.textAlign = 'right';
+  plot.fillText(`${end.toFixed(1)} s`,right,height - 7);
+  histories.forEach((history,index) => {
+    const id = ['A','B'][index];
+    const legend = $('buoy' + id);
+    if (!history.length) {
+      legend.textContent = `Buoy ${id} · outside open water in this view`;
+      return;
+    }
+    plot.strokeStyle = buoyColors[index];
+    plot.fillStyle = buoyColors[index];
+    plot.lineWidth = 1.5;
+    plot.beginPath();
+    history.forEach((value,position) => {
+      const x = mix(left,right,position / Math.max(1,count - 1));
+      const y = center - value / bound * (bottom - top) / 2;
+      if (position === 0) plot.moveTo(x,y);
+      else plot.lineTo(x,y);
+    });
+    plot.stroke();
+    const latest = history.at(-1);
+    plot.beginPath();
+    plot.arc(count > 1 ? right : left,center - latest / bound * (bottom - top) / 2,2.5,0,tau);
+    plot.fill();
+    const range = Math.max(...history) - Math.min(...history);
+    legend.textContent = `Buoy ${id} · ${latest.toFixed(2)} m now · ${range.toFixed(2)} m range`;
+  });
+}
+
+function cancelBuoyPlacement(message = '') {
+  buoyPlacement = null;
+  $('buoyStatus').textContent = message;
+  document.querySelectorAll('[data-place]').forEach(button => button.setAttribute('aria-pressed','false'));
+}
+
+function draw() {
+  if (dirty) buildField();
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const ratio = Math.min(2,devicePixelRatio || 1);
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  const surface = sampleSurface();
+  if (settings.view === 'profile') drawProfile(surface,width,height);
+  else {
+    paintRaster(surface);
+    if (settings.view === 'map') drawMap(width,height);
+    else drawBeach(width,height);
+  }
+  $('sea').textContent = `Offshore Hₛ ${field.height.toFixed(2)} m · Wind sea ${field.windHeight.toFixed(2)} m` +
+    (field.windHeight >= 0.005 ? ` / ${field.windPeriod.toFixed(1)} s` : '');
+  $('scale').textContent = `${distanceLabel(field.length)} offshore · ${time.toFixed(1)} s`;
+  $('runupReadout').hidden = !settings.sneaker;
+  if (settings.sneaker) drawRunupReadout(surface);
+  if ($('buoyPanel').open) drawBuoyChart();
+}
+
+function frame(now) {
+  const delta = previousFrame === undefined ? 0 : Math.min(0.08,(now - previousFrame) / 1000);
+  previousFrame = now;
+  if (running) time += delta * settings.speed;
+  if (running || dirty || needsDraw) {
+    draw();
+    needsDraw = false;
+  }
+  requestAnimationFrame(frame);
+}
+
+function syncView() {
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.setAttribute('aria-pressed',String(button.dataset.view === settings.view));
+  });
+}
+
+function syncPlayback() {
+  $('play').textContent = running ? 'Pause' : 'Play';
+}
+
+let needsDraw = true;
+const scheduleDraw = () => {needsDraw = true;};
+for (const type of Object.keys(types)) addOption($('objectType'),type,types[type][0]);
+addOption($('preset'),'','Custom');
+for (const name of Object.keys(presets)) addOption($('preset'),name);
+$('preset').value = new URLSearchParams(location.search).has('config') ? '' : 'Open coast';
+restore();
+buildControls();
+buildObjects();
+syncView();
+syncPlayback();
+new ResizeObserver(scheduleDraw).observe(canvas);
+$('buoyPanel').ontoggle = scheduleDraw;
+$('buoyReset').onclick = () => {
+  buoys = defaultBuoys();
+  cancelBuoyPlacement('Buoy positions reset.');
+  update(false);
+};
+document.querySelectorAll('[data-place]').forEach(button => {
+  button.onclick = () => {
+    const index = Number(button.dataset.place);
+    if (buoyPlacement === index) {
+      cancelBuoyPlacement();
+    } else {
+      cancelBuoyPlacement('Click open water in the top-down view.');
+      buoyPlacement = index;
+      button.setAttribute('aria-pressed','true');
+      settings.view = 'map';
+      syncView();
+      canvas.scrollIntoView({block:'nearest'});
+    }
+    update(false);
+  };
+});
+document.querySelectorAll('[data-view]').forEach(button => {
+  button.onclick = () => {
+    settings.view = button.dataset.view;
+    if (settings.view !== 'map') cancelBuoyPlacement();
+    syncView();
+    update(false);
+  };
+});
+$('preset').onchange = () => {
+  const preset = presets[$('preset').value];
+  if (!preset) return;
+  const {objects: placement = [],...values} = preset;
+  settings = {...defaults, units:settings.units, ...values};
+  objects = placement.map(object => ({...object}));
+  buoys = defaultBuoys();
+  if ($('preset').value === 'Harbor entrance') buoys = [{x:-142,y:407},{x:-142,y:145}];
+  cancelBuoyPlacement();
+  if (settings.sneaker) $('runupPanel').open = true;
+  time = 0;
+  buildControls();
+  buildObjects();
+  syncView();
+  update();
+};
+$('add').onclick = () => {
+  if (objects.length >= 12) return;
+  objects.push(makeObject($('objectType').value,Math.round((settings.transect / 50 - 1) * halfWidth()),
+    Math.round(offshore() * 0.35)));
+  $('preset').value = '';
+  buildObjects();
+  $('objects').lastElementChild.open = true;
+  update();
+};
+canvas.onclick = event => {
+  if (settings.view !== 'map') return;
+  const rect = canvas.getBoundingClientRect();
+  if (buoyPlacement !== null) {
+    const x = ((event.clientX - rect.left) / rect.width - 0.5) * field.width;
+    const y = field.length - (event.clientY - rect.top) / rect.height * (field.length + field.land);
+    if (!buoyCell({x,y})) {
+      $('buoyStatus').textContent = 'Choose open water.';
+      return;
+    }
+    buoys[buoyPlacement] = {x:Math.round(x * 10) / 10,y:Math.round(y * 10) / 10};
+    cancelBuoyPlacement('Buoy ' + ['A','B'][buoyPlacement] + ' placed.');
+    update(false);
+    return;
+  }
+  settings.transect = clamp(Math.round((event.clientX - rect.left) / rect.width * 100),0,100);
+  buildControls();
+  update(false);
+};
+$('play').onclick = () => {running = !running; syncPlayback();};
+$('step').onclick = () => {running = false; time += 1; syncPlayback(); scheduleDraw();};
+$('restart').onclick = () => {time = 0; scheduleDraw();};
+$('share').onclick = async () => {
+  const url = refreshURL();
+  try {
+    await navigator.clipboard.writeText(url);
+    $('shareStatus').textContent = 'Link copied';
+  } catch {
+    $('shareStatus').textContent = 'Copy the link from the address bar';
+  }
+};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
