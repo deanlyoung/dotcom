@@ -1,0 +1,90 @@
+:root {
+  color-scheme: dark;
+  font: 15px system-ui, sans-serif;
+  background: #191715;
+  color: #e5d9cb;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.gallery {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: clamp(14px, 3vh, 34px);
+  min-height: 100svh;
+  padding: 20px 16px;
+  background: radial-gradient(ellipse at 50% 43%, #352e28, #191715 78%);
+}
+figure {
+  margin: 0;
+  width: min(100%, calc((100svh - 115px) * 1.6), 1440px);
+  min-width: min(100%, 230px);
+  aspect-ratio: 8 / 5;
+  position: relative;
+  border: clamp(6px, 1.3vmin, 16px) solid #4d3022;
+  border-color: #74503a #4f3326 #38241a #644430;
+  box-shadow: 0 18px 45px #0008, 0 0 0 1px #100b09;
+}
+figure::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 2px 8px #0007;
+  pointer-events: none;
+}
+figure[data-frame="oak"] { border-color: #d4b485 #ae8c60 #876944 #c7a472; }
+figure[data-frame="black"] { border-color: #3c3936 #262422 #151413 #302d2a; }
+figure[data-frame="none"] { border-color: transparent; box-shadow: none; }
+figure[data-frame="none"]::after { display: none; }
+canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(74%, 580px);
+}
+input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  accent-color: #d0aa80;
+  cursor: ew-resize;
+}
+summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  border-radius: 8px;
+  color: #bfb0a1;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary:hover, details[open] summary { background: #fff1; color: #fff; }
+.settings {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 12px;
+  width: min(240px, 80vw);
+  padding: 16px;
+  border: 1px solid #64574b;
+  border-radius: 10px;
+  background: #25211e;
+  box-shadow: 0 8px 24px #0008;
+}
+.settings label { display: grid; grid-template-columns: 3rem 1fr; align-items: center; }
+select { font: inherit; padding: 5px; }
+:focus-visible { outline: 2px solid #eed0aa; outline-offset: 3px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
