@@ -41,6 +41,10 @@ function inside(x, y, shape) {
   return result;
 }
 
+function trackerReveal(progress, across) {
+  return smooth((progress - mix(.04,.66,across)) / .32);
+}
+
 async function loadPrimm() {
   const map = new Image();
   map.src = new URL('primm-elevation.png', document.baseURI);
@@ -75,6 +79,20 @@ async function loadPrimm() {
     }
   }
   const [lookX,lookZ] = local(-115.341,35.617);
+  // Assign reveal order in a fixed mid-drive view. A row keeps its place in
+  // the sequence as the camera pans, even when it nears the edge of the frame.
+  const [referenceX,referenceZ] = route[2];
+  const bearing = Math.atan2(lookX - referenceX,lookZ - referenceZ);
+  const sinBearing = Math.sin(bearing);
+  const cosBearing = Math.cos(bearing);
+  for (const panel of trackers) {
+    const x = panel.x - referenceX;
+    const z = panel.z - referenceZ;
+    panel.across = (x * cosBearing - z * sinBearing) / (x * sinBearing + z * cosBearing);
+  }
+  const left = Math.min(...trackers.map(panel => panel.across));
+  const right = Math.max(...trackers.map(panel => panel.across));
+  for (const panel of trackers) panel.across = (panel.across - left) / (right - left);
   const surface = layer(720,450);
   const surfaceContext = surface.getContext('2d');
   const frame = surfaceContext.createImageData(surface.width,surface.height);
@@ -109,33 +127,49 @@ async function loadPrimm() {
     ctx.drawImage(surface,0,0,W,H);
     ctx.imageSmoothingQuality = 'low';
 
-    // Each short strip stands for a group of physical tracker tables. Slightly
-    // wider strips give the cloud reflection a continuous read at gallery size.
+    // Each short strip represents a group of tracker tables. A soft sheen
+    // bridges the gaps while that part of the array reads as reflected sky.
     const ordered = trackers.map(panel => ({ panel, distance: depth(panel.x,panel.z) }));
     ordered.sort((a,b) => b.distance - a.distance);
-    const separation = smooth((t - .06) / .87);
     for (const {panel,distance} of ordered) {
-      const {x,z,height,tone} = panel;
+      const {x,z,height,tone,across} = panel;
+      const separation = trackerReveal(t,across);
       const center = project(x,height + 3,z);
       const u = Math.floor(center[0] / 2);
       const v = Math.floor(center[1] / 2);
       if (u < 0 || u >= surface.width || v < 0 || v >= surface.height) continue;
       const obstacle = nearest[v * surface.width + u];
       if (obstacle && obstacle + 135 < distance) continue;
-      const width = mix(7.5,4.1,separation);
-      const a = project(x - width,height + 5.2,z - 21);
-      const b = project(x + width,height + 1.1,z - 21);
-      const c = project(x + width,height + 1.1,z + 22);
-      const d = project(x - width,height + 5.2,z + 22);
+      const a = project(x - 4.1,height + 5.2,z - 21);
+      const b = project(x + 4.1,height + 1.1,z - 21);
+      const c = project(x + 4.1,height + 1.1,z + 22);
+      const d = project(x - 4.1,height + 5.2,z + 22);
       const reflection = (noise(x / 820,z / 710) - .5) * 28;
       const variation = reflection + (tone - .5) * mix(6,29,separation);
-      const color = palette.glass.map((channel,i) => Math.round(mix(channel,palette.back[i],separation * .65) + variation));
-      polygon(ctx,[a,b,c,d],`rgb(${color.join(' ')})`);
-      if (separation > .2) {
-        ctx.strokeStyle = `rgb(65 72 81 / ${separation * .50})`;
-        ctx.lineWidth = .6;
+      const color = palette.glass.map((channel,i) => Math.round(mix(channel,palette.back[i],separation * .75) + variation));
+      if (separation < 1) {
+        const sheen = palette.glass.map(channel => Math.round(channel + reflection));
+        ctx.globalAlpha = (1 - separation) * .82;
+        polygon(ctx,[
+          project(x - 8,height + 5.2,z - 23),project(x + 8,height + 1.1,z - 23),
+          project(x + 8,height + 1.1,z + 23),project(x - 8,height + 5.2,z + 23),
+        ],`rgb(${sheen.join(' ')})`);
+        ctx.globalAlpha = 1;
+      }
+      if (separation > 0) {
+        const foot = project(x - 1,height,z - 13);
+        const beam = project(x - 1,height + 3.7,z - 13);
+        ctx.beginPath();
+        ctx.moveTo(...foot);
+        ctx.lineTo(...beam);
+        ctx.strokeStyle = `rgb(62 57 54 / ${separation * .58})`;
+        ctx.lineWidth = .8;
         ctx.stroke();
       }
+      polygon(ctx,[a,b,c,d],`rgb(${color.join(' ')})`);
+      ctx.strokeStyle = `rgb(65 72 81 / ${separation * .55})`;
+      ctx.lineWidth = .6;
+      if (separation > 0) ctx.stroke();
     }
     if (palette.grain > 0) ctx.drawImage(grain,0,0);
   }
