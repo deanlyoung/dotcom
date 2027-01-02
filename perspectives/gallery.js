@@ -3,6 +3,7 @@
 const canvas = document.querySelector('#landscape');
 const ctx = canvas.getContext('2d', { alpha: false });
 const view = document.querySelector('#view');
+const autoplay = document.querySelector('#autoplay');
 const style = document.querySelector('#style');
 const settings = document.querySelector('details');
 const W = canvas.width;
@@ -107,6 +108,13 @@ function paint(time) {
   const target = Number(view.value) / 1000;
   const dt = lastTime ? time - lastTime : 16;
   lastTime = time;
+  if (autoplay.checked) {
+    rendered = (rendered + dt / driveDuration) % 1;
+    view.value = Math.round(rendered * 1000);
+    render(rendered,palette);
+    animation = requestAnimationFrame(paint);
+    return;
+  }
   rendered = mix(rendered,target,1 - Math.exp(-dt / 45));
   if (reducedMotion.matches || Math.abs(rendered - target) < .0005) rendered = target;
   render(rendered,palette);
@@ -115,7 +123,18 @@ function paint(time) {
 }
 
 view.addEventListener('input', () => {
+  if (autoplay.checked) {
+    rendered = Number(view.value) / 1000;
+    lastTime = 0;
+  }
   if (!animation) animation = requestAnimationFrame(paint);
+});
+autoplay.addEventListener('change', () => {
+  lastTime = 0;
+  if (autoplay.checked && !animation) animation = requestAnimationFrame(paint);
+});
+document.addEventListener('visibilitychange', () => {
+  lastTime = 0;
 });
 style.addEventListener('change', () => {
   palette = palettes[style.value];
@@ -130,7 +149,7 @@ document.addEventListener('keydown', event => {
     settings.open = false;
     settings.querySelector('summary').focus();
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || settings.contains(event.target)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || (settings.open && settings.contains(event.target))) return;
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   event.preventDefault();
   const direction = event.key === 'ArrowRight' ? 1 : -1;

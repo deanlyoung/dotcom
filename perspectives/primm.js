@@ -16,6 +16,7 @@ const routeDistances = route.reduce((distances, point, i) => {
   if (i) distances.push(distances[i - 1] + Math.hypot(point[0] - route[i - 1][0],point[1] - route[i - 1][1]));
   return distances;
 }, [0]);
+const driveDuration = routeDistances.at(-1) / (70 * 1609.344 / 3600) * 1000;
 
 // Array blocks traced from a north-up aerial reference. Roads, drainage
 // corridors, and the off-axis block edges leave gaps between the trackers.
