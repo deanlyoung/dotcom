@@ -93,11 +93,20 @@ async function loadPrimm() {
   const left = Math.min(...trackers.map(panel => panel.across));
   const right = Math.max(...trackers.map(panel => panel.across));
   for (const panel of trackers) panel.across = (panel.across - left) / (right - left);
-  const surface = layer(720,450);
-  const surfaceContext = surface.getContext('2d');
-  const frame = surfaceContext.createImageData(surface.width,surface.height);
-  const nearest = new Float32Array(surface.width * surface.height);
-  const top = new Int16Array(surface.width);
+  const surfaces = new Map();
+  function terrainSurface(scale) {
+    if (!surfaces.has(scale)) {
+      const canvas = layer(W * scale,H * scale);
+      const context = canvas.getContext('2d');
+      surfaces.set(scale,{
+        canvas,context,scale,width: canvas.width,height: canvas.height,
+        frame: context.createImageData(canvas.width,canvas.height),
+        nearest: new Float32Array(canvas.width * canvas.height),
+        top: new Int16Array(canvas.width),
+      });
+    }
+    return surfaces.get(scale);
+  }
   const roadHeights = route.map(([x,z]) => sample(x,z));
 
   function paint(t,palette) {
@@ -122,10 +131,9 @@ async function loadPrimm() {
 
     const skyOffset = Math.round(mix(0,860,clamp((heading - 1.55) / 1.25)));
     ctx.drawImage(sky,skyOffset,0,W,500,0,0,W,H);
-    rasterizeTerrain(eyeX,eyeY,eyeZ,sin,cos,focal / 2,horizon / 2,palette);
-    ctx.imageSmoothingQuality = palette.grain === 0 ? 'high' : 'low';
-    ctx.drawImage(surface,0,0,W,H);
-    ctx.imageSmoothingQuality = 'low';
+    const surface = terrainSurface(palette.grain === 0 ? 1 : .5);
+    rasterizeTerrain(surface,eyeX,eyeY,eyeZ,sin,cos,focal * surface.scale,horizon * surface.scale,palette);
+    ctx.drawImage(surface.canvas,0,0,W,H);
 
     // Each short strip represents a group of tracker tables. A soft sheen
     // bridges the gaps while that part of the array reads as reflected sky.
@@ -135,10 +143,10 @@ async function loadPrimm() {
       const {x,z,height,tone,across} = panel;
       const separation = trackerReveal(t,across);
       const center = project(x,height + 3,z);
-      const u = Math.floor(center[0] / 2);
-      const v = Math.floor(center[1] / 2);
+      const u = Math.floor(center[0] * surface.scale);
+      const v = Math.floor(center[1] * surface.scale);
       if (u < 0 || u >= surface.width || v < 0 || v >= surface.height) continue;
-      const obstacle = nearest[v * surface.width + u];
+      const obstacle = surface.nearest[v * surface.width + u];
       if (obstacle && obstacle + 135 < distance) continue;
       const a = project(x - 4.1,height + 5.2,z - 21);
       const b = project(x + 4.1,height + 1.1,z - 21);
@@ -174,7 +182,8 @@ async function loadPrimm() {
     if (palette.grain > 0) ctx.drawImage(grain,0,0);
   }
 
-  function rasterizeTerrain(eyeX,eyeY,eyeZ,sin,cos,focal,horizon,palette) {
+  function rasterizeTerrain(surface,eyeX,eyeY,eyeZ,sin,cos,focal,horizon,palette) {
+    const { frame,nearest,top,context } = surface;
     frame.data.fill(0);
     nearest.fill(0);
     top.fill(surface.height);
@@ -218,7 +227,7 @@ async function loadPrimm() {
         top[u] = screenY;
       }
     }
-    surfaceContext.putImageData(frame,0,0);
+    context.putImageData(frame,0,0);
   }
   return paint;
 }
