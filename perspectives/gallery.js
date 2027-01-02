@@ -4,6 +4,7 @@ const canvas = document.querySelector('#landscape');
 const ctx = canvas.getContext('2d', { alpha: false });
 const view = document.querySelector('#view');
 const autoplay = document.querySelector('#autoplay');
+const playbackTime = document.querySelector('#playback-time');
 const style = document.querySelector('#style');
 const settings = document.querySelector('details');
 const W = canvas.width;
@@ -11,11 +12,11 @@ const H = canvas.height;
 
 const palettes = {
   photographic: {
-    sky: ['#939da8','#d1d2d3'],
-    cloud: [207, 209, 210],
-    ridges: ['#858c91','#696d70','#82817b','#948478'],
-    sand: ['#a59a85','#806f60'],
-    glass: [94, 119, 135],
+    sky: ['#8592a2','#d2d8df'],
+    cloud: [200, 207, 214],
+    ridges: ['#858c91','#5e626b','#82817b','#948478'],
+    sand: ['#b2a18a','#806f60'],
+    glass: [79, 112, 135],
     back: [88, 92, 96],
     grain: 0,
   },
@@ -98,19 +99,28 @@ function render(t,palette) {
   if (primm) primm(t,palette);
 }
 
-let palette = palettes[style.value];
+let palette = palettes[style.value] ?? palettes.natural;
+let playing = false;
 let rendered = Number(view.value) / 1000;
 let animation = 0;
 let lastTime = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+function showPlaybackTime() {
+  const seconds = Math.floor(rendered * driveDuration / 1000);
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,'0')}`;
+  const label = playing ? `${clock} · 70 mph` : 'Loop · 70 mph';
+  if (playbackTime.textContent !== label) playbackTime.textContent = label;
+}
+
 function paint(time) {
   const target = Number(view.value) / 1000;
   const dt = lastTime ? time - lastTime : 16;
   lastTime = time;
-  if (autoplay.checked) {
+  if (playing) {
     rendered = (rendered + dt / driveDuration) % 1;
     view.value = Math.round(rendered * 1000);
+    showPlaybackTime();
     render(rendered,palette);
     animation = requestAnimationFrame(paint);
     return;
@@ -123,20 +133,24 @@ function paint(time) {
 }
 
 view.addEventListener('input', () => {
-  if (autoplay.checked) {
+  if (playing) {
     rendered = Number(view.value) / 1000;
     lastTime = 0;
   }
   if (!animation) animation = requestAnimationFrame(paint);
 });
-autoplay.addEventListener('change', () => {
+autoplay.addEventListener('click', () => {
+  playing = !playing;
+  autoplay.textContent = playing ? 'Pause drive' : 'Play drive';
   lastTime = 0;
-  if (autoplay.checked && !animation) animation = requestAnimationFrame(paint);
+  showPlaybackTime();
+  if (playing && !animation) animation = requestAnimationFrame(paint);
 });
 document.addEventListener('visibilitychange', () => {
   lastTime = 0;
 });
 style.addEventListener('change', () => {
+  if (!palettes[style.value]) return;
   palette = palettes[style.value];
   rebuild(palette);
   render(rendered,palette);
@@ -164,6 +178,7 @@ ctx.drawImage(sky,0,0,W,500,0,0,W,H);
 loadPrimm().then(paintScene => {
   primm = paintScene;
   render(rendered,palette);
+  autoplay.disabled = false;
 }).catch(() => {
   canvas.replaceWith(Object.assign(document.createElement('p'), {
     textContent: 'The Primm terrain could not load. Reload the page to try again.',

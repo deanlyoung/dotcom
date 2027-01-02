@@ -77,7 +77,18 @@ summary:hover, details[open] summary { background: #fff1; color: #fff; }
   background: #25211e;
   box-shadow: 0 8px 24px #0008;
 }
-.settings .autoplay { display: flex; gap: 8px; cursor: pointer; }
+.playback { display: flex; align-items: center; gap: 10px; }
+.playback button {
+  padding: 6px 9px;
+  border: 1px solid #756557;
+  border-radius: 5px;
+  background: #3a3029;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.playback button:disabled { opacity: .55; cursor: default; }
+#playback-time { font-size: .8rem; font-variant-numeric: tabular-nums; }
 .settings a { color: #cdbbab; font-size: .8rem; }
 .settings label { display: grid; grid-template-columns: 3rem 1fr; align-items: center; }
 select { font: inherit; padding: 5px; }
