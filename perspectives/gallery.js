@@ -9,6 +9,15 @@ const W = canvas.width;
 const H = canvas.height;
 
 const palettes = {
+  photographic: {
+    sky: ['#939da8','#d1d2d3'],
+    cloud: [207, 209, 210],
+    ridges: ['#858c91','#696d70','#82817b','#948478'],
+    sand: ['#a59a85','#806f60'],
+    glass: [94, 119, 135],
+    back: [88, 92, 96],
+    grain: 0,
+  },
   natural: { sky: ['#969ca5', '#c1c0be'], cloud: [195, 197, 201], ridges: ['#707785','#636b79','#76737a','#8b7f7a'], sand: ['#aa9b88','#84725f'], glass: [100, 127, 145], back: [111, 113, 117], grain: .15 },
   pastel: { sky: ['#a1aecb','#ebd9ca'], cloud: [255, 230, 217], ridges: ['#a5a4bb','#9895ae','#ac95a4','#bb9d9d'], sand: ['#d5b5a6','#b78c83'], glass: [117, 158, 185], back: [157, 126, 131], grain: .26 },
   oil: { sky: ['#535e69','#b8ae8e'], cloud: [218, 193, 148], ridges: ['#555966','#464d51','#675752','#80644e'], sand: ['#9a794f','#69442e'], glass: [61, 104, 125], back: [79, 66, 55], grain: .27 },
@@ -67,6 +76,8 @@ function rebuild(palette) {
     }
   }
   s.putImageData(clouds, 0, 0);
+  if (palette.grain === 0) return;
+
   const pixels = g.createImageData(W,H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {

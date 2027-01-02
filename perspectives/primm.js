@@ -104,7 +104,9 @@ async function loadPrimm() {
     const skyOffset = Math.round(mix(0,860,clamp((heading - 1.55) / 1.25)));
     ctx.drawImage(sky,skyOffset,0,W,500,0,0,W,H);
     rasterizeTerrain(eyeX,eyeY,eyeZ,sin,cos,focal / 2,horizon / 2,palette);
+    ctx.imageSmoothingQuality = palette.grain === 0 ? 'high' : 'low';
     ctx.drawImage(surface,0,0,W,H);
+    ctx.imageSmoothingQuality = 'low';
 
     // Each short strip stands for a group of physical tracker tables. Slightly
     // wider strips give the cloud reflection a continuous read at gallery size.
@@ -134,7 +136,7 @@ async function loadPrimm() {
         ctx.stroke();
       }
     }
-    ctx.drawImage(grain,0,0);
+    if (palette.grain > 0) ctx.drawImage(grain,0,0);
   }
 
   function rasterizeTerrain(eyeX,eyeY,eyeZ,sin,cos,focal,horizon,palette) {
@@ -145,6 +147,7 @@ async function loadPrimm() {
     const base = [1,3,5].map(i => parseInt(palette.sand[0].slice(i,i + 2),16));
     const ridge = [1,3,5].map(i => parseInt(palette.ridges[1].slice(i,i + 2),16));
     const [playaX,playaZ] = local(-115.371,35.663);
+    const photographic = palette.grain === 0;
     for (let distance = 85; distance < 24500; distance += Math.max(30,distance * .021)) {
       const visibility = clamp((distance - 1600) / 18000);
       for (let u = 0; u < surface.width; u++) {
@@ -161,15 +164,16 @@ async function loadPrimm() {
         const playa = 1 - smooth((Math.hypot((x - playaX) / 1350,(z - playaZ) / 2900) - .52) / .45);
         const texture = (noise(x / 130,z / 130) - .50) * (13 - playa * 8)
           + (noise(x / 58,z / 58) - .50) * 8;
+        const mineral = photographic ? (noise(x / 440,z / 360) - .5) * (1 - playa) : 0;
         const light = Math.max(-36,Math.min(26,relief * 62)) + texture + playa * 17;
         const color = base.map((channel,i) => {
-          const ground = mix(channel,ridge[i],stone * .86) + light;
-          return Math.round(mix(ground,palette.cloud[i],visibility * .58));
+          const ground = mix(channel,ridge[i],stone * .86) + light + mineral * (i === 2 ? 9 : 21);
+          return Math.round(mix(ground,palette.cloud[i],visibility * (photographic ? .48 : .58)));
         });
         for (let y = screenY; y < top[u]; y++) {
           const pixel = y * surface.width + u;
           const k = pixel * 4;
-          const detail = (hash(u,y) - .5) * 10 * (1 - visibility);
+          const detail = photographic ? 0 : (hash(u,y) - .5) * 10 * (1 - visibility);
           frame.data[k] = color[0] + detail;
           frame.data[k + 1] = color[1] + detail;
           frame.data[k + 2] = color[2] + detail;
