@@ -7,8 +7,10 @@ const autoplay = document.querySelector('#autoplay');
 const playbackTime = document.querySelector('#playback-time');
 const style = document.querySelector('#style');
 const settings = document.querySelector('details');
-const W = canvas.width;
-const H = canvas.height;
+// Scene geometry stays in the original logical coordinate system.
+const W = 1440;
+const H = 900;
+ctx.scale(canvas.width / W,canvas.height / H);
 
 const palettes = {
   photographic: {
@@ -95,8 +97,8 @@ function rebuild(palette) {
 }
 
 let primm;
-function render(t,palette) {
-  if (primm) primm(t,palette);
+function render(t,palette,moving = false) {
+  if (primm) primm(t,palette,moving);
 }
 
 let palette = palettes[style.value] ?? palettes.natural;
@@ -121,13 +123,13 @@ function paint(time) {
     rendered = (rendered + dt / driveDuration) % 1;
     view.value = Math.round(rendered * 1000);
     showPlaybackTime();
-    render(rendered,palette);
+    render(rendered,palette,true);
     animation = requestAnimationFrame(paint);
     return;
   }
   rendered = mix(rendered,target,1 - Math.exp(-dt / 45));
   if (reducedMotion.matches || Math.abs(rendered - target) < .0005) rendered = target;
-  render(rendered,palette);
+  render(rendered,palette,rendered !== target);
   animation = rendered === target ? 0 : requestAnimationFrame(paint);
   if (!animation) lastTime = 0;
 }

@@ -47,7 +47,7 @@ function trackerReveal(progress, across) {
 
 async function loadPrimm() {
   const map = new Image();
-  map.src = new URL('primm-elevation.png', document.baseURI);
+  map.src = new URL('primm-elevation.png?v=2', document.baseURI);
   await map.decode();
   const raster = layer(map.width,map.height);
   const rasterContext = raster.getContext('2d');
@@ -109,7 +109,7 @@ async function loadPrimm() {
   }
   const roadHeights = route.map(([x,z]) => sample(x,z));
 
-  function paint(t,palette) {
+  function paint(t,palette,moving) {
     const traveled = t * routeDistances.at(-1);
     const segment = Math.min(route.length - 2,routeDistances.findLastIndex(d => d <= traveled));
     const fraction = (traveled - routeDistances[segment]) / (routeDistances[segment + 1] - routeDistances[segment]);
@@ -131,7 +131,10 @@ async function loadPrimm() {
 
     const skyOffset = Math.round(mix(0,860,clamp((heading - 1.55) / 1.25)));
     ctx.drawImage(sky,skyOffset,0,W,500,0,0,W,H);
-    const surface = terrainSurface(palette.grain === 0 ? 1 : .5);
+    // Use a lighter sampling pass while the camera moves, then resolve
+    // the stopped Photographic view at the full canvas resolution.
+    const scale = moving ? 1.25 : canvas.width / W;
+    const surface = terrainSurface(palette.grain === 0 ? scale : .5);
     rasterizeTerrain(surface,eyeX,eyeY,eyeZ,sin,cos,focal * surface.scale,horizon * surface.scale,palette);
     ctx.drawImage(surface.canvas,0,0,W,H);
 
