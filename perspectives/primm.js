@@ -47,8 +47,22 @@ function trackerReveal(progress, across) {
 
 async function loadPrimm() {
   const map = new Image();
-  map.src = new URL('primm-elevation.png?v=2', document.baseURI);
-  await map.decode();
+  map.src = new URL('primm-elevation.png?v=3', document.baseURI);
+  const satellite = new Image();
+  satellite.src = new URL('primm-surface.jpg', document.baseURI);
+  await Promise.all([map.decode(),satellite.decode()]);
+  const satelliteCanvas = layer(satellite.width,satellite.height);
+  const satelliteContext = satelliteCanvas.getContext('2d');
+  satelliteContext.drawImage(satellite,0,0);
+  const satelliteData = satelliteContext.getImageData(0,0,satellite.width,satellite.height).data;
+  // Contains modified Copernicus Sentinel data (2026), rendered as surface
+  // colors under the original overcast sky. Values are sampled in WGS84.
+  const [imageWest,imageSouth] = local(-115.414,35.542);
+  const [imageEast,imageNorth] = local(-115.205,35.714);
+  const imageScaleX = satellite.width / (imageEast - imageWest);
+  const imageScaleZ = satellite.height / (imageNorth - imageSouth);
+  const [fieldWest,fieldSouth] = local(-115.367,35.595);
+  const [fieldEast,fieldNorth] = local(-115.325,35.643);
   const raster = layer(map.width,map.height);
   const rasterContext = raster.getContext('2d');
   rasterContext.drawImage(map,0,0);
@@ -78,7 +92,10 @@ async function loadPrimm() {
       trackers.push({ x,z,height: sample(x,z),tone: hash(Math.round(gx),Math.round(gy)) });
     }
   }
-  const [lookX,lookZ] = local(-115.341,35.617);
+  const boundsX = trackers.map(({x}) => x);
+  const boundsZ = trackers.map(({z}) => z);
+  const lookX = (Math.min(...boundsX) + Math.max(...boundsX)) / 2;
+  const lookZ = (Math.min(...boundsZ) + Math.max(...boundsZ)) / 2;
   // Assign reveal order in a fixed mid-drive view. A row keeps its place in
   // the sequence as the camera pans, even when it nears the edge of the frame.
   const [referenceX,referenceZ] = route[2];
@@ -109,18 +126,18 @@ async function loadPrimm() {
   }
   const roadHeights = route.map(([x,z]) => sample(x,z));
 
-  function paint(t,palette,moving) {
+  function paint(t,palette,moving,magnification) {
     const traveled = t * routeDistances.at(-1);
     const segment = Math.min(route.length - 2,routeDistances.findLastIndex(d => d <= traveled));
     const fraction = (traveled - routeDistances[segment]) / (routeDistances[segment + 1] - routeDistances[segment]);
     const eyeX = mix(route[segment][0],route[segment + 1][0],fraction);
     const eyeZ = mix(route[segment][1],route[segment + 1][1],fraction);
-    // A small clearance offsets the DEM's coarse road-edge samples.
-    const eyeY = mix(roadHeights[segment],roadHeights[segment + 1],fraction) + 9;
+    // Allow a little clearance for the DEM's road-edge samples.
+    const eyeY = mix(roadHeights[segment],roadHeights[segment + 1],fraction) + 5.5;
     const heading = Math.atan2(lookX - eyeX,lookZ - eyeZ);
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
-    const focal = 1600;
+    const focal = 1600 * magnification;
     const horizon = 552;
     const depth = (x,z) => (x - eyeX) * sin + (z - eyeZ) * cos;
     function project(x,y,z) {
@@ -168,14 +185,24 @@ async function loadPrimm() {
         ctx.globalAlpha = 1;
       }
       if (separation > 0) {
-        const foot = project(x - 1,height,z - 13);
-        const beam = project(x - 1,height + 3.7,z - 13);
+        const shaftHeight = height + 2.65;
         ctx.beginPath();
-        ctx.moveTo(...foot);
-        ctx.lineTo(...beam);
-        ctx.strokeStyle = `rgb(62 57 54 / ${separation * .58})`;
-        ctx.lineWidth = .8;
+        ctx.moveTo(...project(x - 1,shaftHeight,z - 21));
+        ctx.lineTo(...project(x - 1,shaftHeight,z + 22));
+        for (const offset of [-15,0,15]) {
+          const postZ = z + offset;
+          ctx.moveTo(...project(x - 1,sample(x - 1,postZ),postZ));
+          ctx.lineTo(...project(x - 1,shaftHeight,postZ));
+        }
+        // A low-contrast rear rail and repeating posts become legible as
+        // a group at grazing angles, even where a single post is subpixel.
+        ctx.strokeStyle = `rgb(48 48 48 / ${separation * .83})`;
+        ctx.lineWidth = Math.max(.62,focal * .24 / distance);
         ctx.stroke();
+        ctx.globalAlpha = separation * .42;
+        polygon(ctx,[a,d,project(x - 4.1,height + 4.78,z + 22),
+          project(x - 4.1,height + 4.78,z - 21)],'rgb(48 49 53)');
+        ctx.globalAlpha = 1;
       }
       polygon(ctx,[a,b,c,d],`rgb(${color.join(' ')})`);
       ctx.strokeStyle = `rgb(65 72 81 / ${separation * .55})`;
@@ -195,7 +222,7 @@ async function loadPrimm() {
     const ridge = [1,3,5].map(i => parseInt(palette.ridges[1].slice(i,i + 2),16));
     const [playaX,playaZ] = local(-115.371,35.663);
     const photographic = palette.grain === 0;
-    for (let distance = 85; distance < 24500; distance += Math.max(30,distance * .021)) {
+    for (let distance = 10; distance < 24500; distance += Math.max(6,distance * .023)) {
       const visibility = clamp((distance - 1600) / 18000);
       for (let u = 0; u < surface.width; u++) {
         const across = (u + .5 - surface.width / 2) * distance / focal;
@@ -213,17 +240,36 @@ async function loadPrimm() {
           + (noise(x / 58,z / 58) - .50) * 8;
         const mineral = photographic ? (noise(x / 440,z / 360) - .5) * (1 - playa) : 0;
         const light = Math.max(-36,Math.min(26,relief * 62)) + texture + playa * 17;
+        const imageU = Math.floor((x - imageWest) * imageScaleX);
+        const imageV = Math.floor((imageNorth - z) * imageScaleZ);
+        // Leave the array area to the geometry so photographed panels
+        // do not appear underneath the rendered ones.
+        const trace = photographic && imageU >= 0 && imageV >= 0 && imageU < satellite.width
+          && imageV < satellite.height && !(x > fieldWest && x < fieldEast && z > fieldSouth && z < fieldNorth);
+        const source = (imageV * satellite.width + imageU) * 4;
+        const coverage = trace ? smooth(Math.min(imageU,imageV,satellite.width - imageU,satellite.height - imageV) / 22)
+          * smooth(Math.max(fieldWest - x,x - fieldEast,fieldSouth - z,z - fieldNorth) / 330) : 0;
         const color = base.map((channel,i) => {
-          const ground = mix(channel,ridge[i],stone * .86) + light + mineral * (i === 2 ? 9 : 21);
+          let ground = mix(channel,ridge[i],stone * .86) + light + mineral * (i === 2 ? 9 : 21);
+          if (coverage > 0 && satelliteData[source] > 0) {
+            ground = mix(ground,mix(satelliteData[source + i],palette.cloud[i],.36),.65 * coverage);
+          }
           return Math.round(mix(ground,palette.cloud[i],visibility * (photographic ? .48 : .58)));
         });
+        const span = top[u] - screenY;
+        const edge = (top[u] * surface.width + u) * 4;
+        const blendEdge = photographic && top[u] < surface.height;
+        const r = blendEdge ? (frame.data[edge] - color[0]) / span : 0;
+        const g = blendEdge ? (frame.data[edge + 1] - color[1]) / span : 0;
+        const b = blendEdge ? (frame.data[edge + 2] - color[2]) / span : 0;
         for (let y = screenY; y < top[u]; y++) {
           const pixel = y * surface.width + u;
           const k = pixel * 4;
           const detail = photographic ? 0 : (hash(u,y) - .5) * 10 * (1 - visibility);
-          frame.data[k] = color[0] + detail;
-          frame.data[k + 1] = color[1] + detail;
-          frame.data[k + 2] = color[2] + detail;
+          const step = top[u] - 1 - y;
+          frame.data[k] = color[0] + r * step + detail;
+          frame.data[k + 1] = color[1] + g * step + detail;
+          frame.data[k + 2] = color[2] + b * step + detail;
           frame.data[k + 3] = 255;
           nearest[pixel] = distance;
         }

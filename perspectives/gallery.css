@@ -110,3 +110,11 @@ select { font: inherit; padding: 5px; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+@media (max-height: 540px) {
+  .settings {
+    max-height: 50svh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

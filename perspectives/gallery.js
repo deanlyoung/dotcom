@@ -6,6 +6,7 @@ const view = document.querySelector('#view');
 const autoplay = document.querySelector('#autoplay');
 const playbackTime = document.querySelector('#playback-time');
 const style = document.querySelector('#style');
+const magnification = document.querySelector('#magnification');
 const settings = document.querySelector('details');
 // Scene geometry stays in the original logical coordinate system.
 const W = 1440;
@@ -98,7 +99,7 @@ function rebuild(palette) {
 
 let primm;
 function render(t,palette,moving = false) {
-  if (primm) primm(t,palette,moving);
+  if (primm) primm(t,palette,moving,Number(magnification.value));
 }
 
 let palette = palettes[style.value] ?? palettes.natural;
@@ -184,6 +185,7 @@ autoplay.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   lastTime = 0;
 });
+magnification.addEventListener('change', () => render(rendered,palette,playing));
 style.addEventListener('change', () => {
   if (!palettes[style.value]) return;
   palette = palettes[style.value];
