@@ -140,12 +140,17 @@ const scrub = Array.from({ length: 3200 }, (_, i) => ({
 }));
 
 function render(t, palette) {
-  const eyeX = mix(-71, 83, t);
-  const eyeZ = -48;
-  const eyeY = 19;
-  const heading = Math.atan2(-eyeX, 103);
+  // Orbit the center of the installed field at a fixed distance. The pivot
+  // keeps its screen position and scale as the panel faces turn in view.
+  const basinX = -.25;
+  const basinZ = 62.12;
+  const radius = 112;
+  const heading = mix(.57, -.72, t);
   const sin = Math.sin(heading);
   const cos = Math.cos(heading);
+  const eyeX = basinX - radius * sin;
+  const eyeZ = basinZ - radius * cos;
+  const eyeY = 19;
   const depth = (x,z) => (x - eyeX) * sin + (z - eyeZ) * cos;
   function project(x,y,z) {
     const d = depth(x,z);
@@ -153,16 +158,16 @@ function render(t, palette) {
     return [W / 2 + right * 995 / d, 387 + (eyeY - y) * 995 / d];
   }
 
-  ctx.drawImage(sky, Math.round(t * 220), 0, W, 500, 0, 0, W, 500);
-  ctx.drawImage(mountains, Math.round(t * 235), 0, W, 260, 0, 222, W, 260);
+  ctx.drawImage(sky, Math.round((1 - t) * 220), 0, W, 500, 0, 0, W, 500);
+  ctx.drawImage(mountains, Math.round((1 - t) * 235), 0, W, 260, 0, 222, W, 260);
   const ground = ctx.createLinearGradient(0, 417, 0, H);
   ground.addColorStop(0, palette.sand[0]);
   ground.addColorStop(1, palette.sand[1]);
-  const skyline = Array.from({ length: 73 }, (_, i) => [i * 20, 424 + noise((i + t * 9) / 11, 5) * 23]);
+  const skyline = Array.from({ length: 73 }, (_, i) => [i * 20, 424 + noise((i - t * 9) / 11, 5) * 23]);
   ctx.save();
   polygon(ctx, [...skyline,[W,H],[0,H]], ground);
   ctx.clip();
-  ctx.drawImage(terrain, -80 - t * 130, 417, W + 240, H - 417);
+  ctx.drawImage(terrain, -170 + t * 130, 417, W + 240, H - 417);
   ctx.restore();
 
   for (const bush of scrub) {
