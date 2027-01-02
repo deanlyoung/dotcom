@@ -5,13 +5,18 @@
   color: #e5d9cb;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+html, body { overflow: hidden; overscroll-behavior: none; }
+body {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+}
 .gallery {
   display: grid;
   justify-items: center;
   align-content: center;
   gap: clamp(14px, 3vh, 34px);
-  min-height: 100svh;
+  height: 100%;
   padding: 20px 16px;
   background: radial-gradient(ellipse at 50% 43%, #352e28, #191715 78%);
 }
@@ -51,6 +56,10 @@ input[type="range"] {
   margin: 0;
   accent-color: #d0aa80;
   cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 summary {
   display: grid;

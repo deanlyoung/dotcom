@@ -134,6 +134,39 @@ function paint(time) {
   if (!animation) lastTime = 0;
 }
 
+// Capture touch before WebKit's native range gesture can pan the page.
+// Mouse and keyboard keep the platform's native slider behavior.
+let scrubPointer = null;
+function scrub(event) {
+  const bounds = view.getBoundingClientRect();
+  const edge = Math.min(8,bounds.width / 4);
+  const fraction = clamp((event.clientX - bounds.left - edge) / (bounds.width - edge * 2));
+  const next = String(Math.round(mix(Number(view.min),Number(view.max),fraction)));
+  if (view.value === next) return;
+  view.value = next;
+  view.dispatchEvent(new Event('input',{ bubbles: true }));
+}
+
+view.addEventListener('pointerdown', event => {
+  if (event.pointerType !== 'touch' || !event.isPrimary) return;
+  event.preventDefault();
+  scrubPointer = event.pointerId;
+  view.setPointerCapture(scrubPointer);
+  scrub(event);
+});
+view.addEventListener('pointermove', event => {
+  if (event.pointerId === scrubPointer) scrub(event);
+});
+view.addEventListener('pointerup', event => {
+  if (event.pointerId === scrubPointer) scrub(event);
+});
+view.addEventListener('lostpointercapture', () => {
+  scrubPointer = null;
+});
+view.addEventListener('touchmove', event => {
+  if (scrubPointer !== null && event.cancelable) event.preventDefault();
+},{ passive: false });
+
 view.addEventListener('input', () => {
   if (playing) {
     rendered = Number(view.value) / 1000;
